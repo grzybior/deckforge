@@ -1,7 +1,7 @@
 {
   "name": "deckforge",
   "productName": "DeckForge",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Two-deck DJ application for Windows",
   "author": "DeckForge",
   "private": true,
