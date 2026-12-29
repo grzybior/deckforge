@@ -34,6 +34,13 @@ jobs:
       - if: steps.version.outputs.new == 'true'
         run: npm run build
       - if: steps.version.outputs.new == 'true'
-        run: npx electron-builder --win nsis --x64 --publish always
+        run: npx electron-builder --win nsis --x64 --publish never
+      # jedno wydanie z kompletem plików: gh publikuje je dopiero po wysłaniu wszystkich
+      - if: steps.version.outputs.new == 'true'
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          gh release create "v$v" --target "$GITHUB_SHA" --title "DeckForge $v" --generate-notes \
+            release/*.exe release/*.exe.blockmap release/latest.yml

@@ -20,12 +20,12 @@ i wpisz `http://ADRES:8080/` w „Ustawienia → Aktualizacje”. Można też us
 Używaj tylko serwera, któremu ufasz: instalator nie jest podpisany cyfrowo, a po HTTP można go podmienić w sieci.
 
 ## Jak wydać nową wersję (np. 1.1.0 → 1.1.1)
-1. Zmień kod, potem `npm test`.
-2. `npm version 1.1.1 --no-git-tag-version`
-3. `npm run fetch-bin` (świeży yt-dlp), potem `npm run dist`.
-4. W `release\` są: `DeckForge-Setup-1.1.1.exe`, `.exe.blockmap`, `latest.yml`.
-5. GitHub: utwórz Release z tagiem `v1.1.1`, dodaj te trzy pliki i opublikuj (nie jako szkic).
-   Serwer własny: skopiuj te trzy pliki do folderu, `latest.yml` na końcu.
-6. W zainstalowanej aplikacji pojawi się baner: „Pobierz aktualizację” → „Zainstaluj i uruchom ponownie”.
+**GitHub (automatycznie):** `npm version 1.1.1 --no-git-tag-version`, potem commit i push na `main`.
+Workflow `release` zbuduje instalator na Windows i opublikuje go z `latest.yml` i `.blockmap`.
+
+**Serwer własny:** `npm run fetch-bin`, `npm run dist`, skopiuj z `release\` instalator, `.blockmap`
+i na końcu `latest.yml`.
+
+W zainstalowanej aplikacji pojawi się baner: „Pobierz aktualizację” → „Zainstaluj i uruchom ponownie”.
 
 Aktualizacja i odinstalowanie nie usuwają `%APPDATA%\DeckForge` (playlisty, hot cue, BPM, mapowania, cache).
