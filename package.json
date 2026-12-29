@@ -1,0 +1,84 @@
+{
+  "name": "deckforge",
+  "productName": "DeckForge",
+  "version": "1.1.0",
+  "description": "Two-deck DJ application for Windows",
+  "author": "DeckForge",
+  "private": true,
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "fetch-bin": "node scripts/fetch-binaries.mjs",
+    "dev": "node scripts/dev.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/test.mjs",
+    "build": "npm run typecheck && vite build && node scripts/build-electron.mjs",
+    "start": "npm run build && electron .",
+    "dist": "node scripts/check-binaries.mjs && npm run build && electron-builder --win nsis --x64 --publish never"
+  },
+  "build": {
+    "appId": "pl.deckforge.app",
+    "productName": "DeckForge",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "dist-electron/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "bin",
+        "to": "bin",
+        "filter": [
+          "yt-dlp.exe",
+          "deno.exe"
+        ]
+      },
+      {
+        "from": "mappings",
+        "to": "mappings",
+        "filter": [
+          "*.json"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "DeckForge-Setup-${version}.exe",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "grzybior",
+        "repo": "deckforge",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~5.9",
+    "vite": "^8.4.6"
+  }
+}

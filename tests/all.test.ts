@@ -1,0 +1,281 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { detectBpm, findDownbeat, waveform } from '../src/audio/analysis';
+import { analyzeKey, compatible, toTrackKey } from '../src/audio/KeyAnalyzer';
+import { parsePlaylistId, parseVideoId } from '../electron/ytdlp';
+import type { MidiMapping } from '../shared/types';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { classifyError } from '../electron/ytdlp';
+import { parseUpdateLine } from '../electron/YtDlpManager';
+import { PlaylistStorage } from '../electron/PlaylistStorage';
+import { ACTIONS, DEFAULT_BINDINGS, comboOf } from '../src/input/bindings';
+import { resolveOutputs } from '../src/audio/outputs';
+import { expandWave, newTrack, parseKey, withBpm } from '../src/library/track';
+import { PlaylistScanner, applyAnalysis } from '../src/library/PlaylistScanner';
+
+const SR = 44100;
+
+test('BPM z syntetycznej stopy', () => {
+  for (const bpm of [90, 124, 128, 140]) {
+    const x = new Float32Array(SR * 30);
+    for (let t = 0.1; t < 30; t += 60 / bpm) {
+      const s = Math.round(t * SR);
+      for (let i = 0; i < 4000 && s + i < x.length; i++) x[s + i] = Math.sin((2 * Math.PI * 60 * i) / SR) * Math.exp(-i / 800);
+    }
+    const r = detectBpm(x, SR);
+    assert.ok(Math.abs(r.bpm! - bpm) < 0.15, `${bpm} -> ${r.bpm}`);
+  }
+});
+
+test('tonacja akordu a-moll', () => {
+  const x = new Float32Array(SR * 10);
+  for (let i = 0; i < x.length; i++) x[i] = [220, 261.63, 329.63, 440].reduce((s, f) => s + 0.2 * Math.sin((2 * Math.PI * f * i) / SR), 0);
+  assert.equal(analyzeKey(x, SR)?.camelot, '8A');
+});
+
+test('linki YouTube: tylko pojedyncze filmy z dozwolonych domen', () => {
+  for (const u of ['dQw4w9WgXcQ', 'https://youtu.be/dQw4w9WgXcQ?t=3', 'https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=x', 'https://www.youtube.com/shorts/dQw4w9WgXcQ']) {
+    assert.equal(parseVideoId(u), 'dQw4w9WgXcQ');
+  }
+  for (const u of ['https://evil.com/watch?v=dQw4w9WgXcQ', '--exec=calc', 'https://youtube.com/playlist?list=abc']) assert.throws(() => parseVideoId(u));
+});
+
+test('worklet: odtwarzanie, pętla, scratch wstecz', async () => {
+  let Proc: any;
+  const g = globalThis as any;
+  g.sampleRate = SR;
+  g.currentFrame = 0;
+  g.AudioWorkletProcessor = class { port = { postMessage: () => {}, onmessage: null }; };
+  g.registerProcessor = (_n: string, c: unknown) => (Proc = c);
+  new Function(readFileSync('public/deck-processor.js', 'utf8'))();
+  const p = new Proc();
+  const run = (blocks: number) => { for (let i = 0; i < blocks; i++) p.process([], [[new Float32Array(128), new Float32Array(128)]]); };
+  p.onMessage({ type: 'load', channels: [new Float32Array(SR * 5).fill(0.5)] });
+  p.onMessage({ type: 'play' });
+  run(345);
+  assert.ok(Math.abs(p.pos / SR - 1) < 0.01);
+  p.onMessage({ type: 'loop', loop: { start: 1, end: 1.5 } });
+  run(2000);
+  assert.ok(p.pos / SR >= 1 && p.pos / SR < 1.5);
+  const before = p.pos;
+  p.onMessage({ type: 'scratchStart' });
+  p.onMessage({ type: 'scratchMove', delta: -0.5 });
+  run(200);
+  assert.ok(Math.abs(before - p.pos - 0.5 * SR) < 100);
+});
+
+test('Starlight: każde wiązanie trafia w istniejącą akcję, komunikaty są unikalne', async () => {
+  const g = globalThis as any;
+  g.localStorage = { getItem: () => null, setItem: () => {} };
+  g.window = { setTimeout, dj: {} };
+  g.AudioContext = class { currentTime = 0; resume() { return Promise.resolve(); } };
+  const { isControl, controlKind } = await import('../src/actions');
+  const { engine } = await import('../src/audio/AudioEngine');
+  const { MidiManager, ledState } = await import('../src/midi/MidiManager');
+  for (const file of ['hercules-starlight', 'numark-party-mix']) {
+    const m = JSON.parse(readFileSync(`mappings/${file}.json`, 'utf8')) as MidiMapping;
+    const seen = new Set<string>();
+    for (const b of m.bindings) {
+      assert.ok(isControl(b.control), `brak akcji ${b.control}`);
+      assert.equal(b.mode === 'button' ? 'button' : b.mode === 'absolute' ? 'absolute' : 'relative', controlKind(b.control), b.control);
+      for (const n of [b.number, b.lsb]) {
+        if (n === undefined) continue;
+        const key = `${b.type}:${b.channel}:${n}`;
+        assert.ok(!seen.has(key), `duplikat ${key}`);
+        seen.add(key);
+      }
+    }
+    for (const l of m.leds ?? []) assert.doesNotThrow(() => ledState(l.control));
+  }
+  // komunikaty "z kontrolera" -> stan silnika
+  const mm = new MidiManager() as any;
+  mm.presets = [JSON.parse(readFileSync('mappings/hercules-starlight.json', 'utf8'))];
+  const send = (...d: number[]) => mm.onMessage('DJControl Starlight', new Uint8Array(d));
+  send(0xb0, 0x00, 127); assert.equal(engine.mix.crossfader, 1);
+  send(0xb1, 0x00, 0); assert.equal(engine.mix.channels.a.fader, 0);
+  // soft takeover: gałka z dala od wartości nic nie zmienia, dopóki jej nie dogoni
+  send(0xb2, 0x02, 127); assert.equal(engine.mix.channels.b.low, 0.5);
+  send(0xb2, 0x02, 40); send(0xb2, 0x02, 127); assert.equal(engine.mix.channels.b.low, 1);
+  send(0xb1, 0x08, 127); send(0xb1, 0x28, 127); assert.equal(engine.decks.a.pitch, 0);
+  send(0xb1, 0x08, 30); send(0xb1, 0x08, 127); assert.equal(engine.decks.a.pitch, 1);
+  send(0xb2, 0x08, 64); send(0xb2, 0x08, 0); send(0xb2, 0x28, 0); assert.equal(engine.decks.b.pitch, -1);
+  assert.equal(engine.decks.a.pitchRange, 10);
+  send(0x92, 0x0c, 127); assert.equal(engine.mix.channels.b.pfl, true);
+  send(0x91, 0x03, 127); assert.equal(engine.decks.a.scratchMode, false); assert.equal(engine.decks.b.scratchMode, false);
+  send(0x94, 0x0c, 127); assert.equal(engine.mix.cueMix, 1);
+  send(0x95, 0x0c, 127); assert.equal(engine.mix.split, true);
+  send(0x96, 0x21, 127); assert.equal(engine.decks.a.fx.slots[1], true);
+  send(0x97, 0x29, 127); assert.equal(engine.decks.b.fx.variant[1], 1);
+  send(0x90, 0x03, 127); assert.equal(engine.shift, true);
+});
+
+test('Camelot i zgodność harmoniczna', () => {
+  assert.equal(toTrackKey(0, false).camelot, '8B');
+  assert.equal(toTrackKey(9, true).camelot, '8A');
+  const k = (n: number, minor: boolean) => ({ ...toTrackKey(9, minor), number: n, letter: (minor ? 'A' : 'B') as 'A' | 'B' });
+  assert.ok(compatible(k(8, true), k(9, true)) && compatible(k(12, true), k(1, true)) && compatible(k(8, true), k(8, false)));
+  assert.ok(!compatible(k(8, true), k(10, true)) && !compatible(k(8, true), k(9, false)));
+});
+
+test('downbeat: akcent na trzecim uderzeniu', () => {
+  const x = new Float32Array(SR * 20);
+  for (let n = 0; n < 38; n++) {
+    const s = Math.round((0.2 + n * 0.5) * SR), amp = n % 4 === 2 ? 1 : 0.3;
+    for (let i = 0; i < 4000; i++) x[s + i] = amp * Math.sin((2 * Math.PI * 60 * i) / SR) * Math.exp(-i / 800);
+  }
+  assert.ok(Math.abs(findDownbeat(waveform(x, SR), 120, 0.2) - 1.2) < 0.01);
+});
+
+test('linki playlist', () => {
+  assert.equal(parsePlaylistId('https://music.youtube.com/playlist?list=PL1234567890abc'), 'PL1234567890abc');
+  assert.equal(parsePlaylistId('https://evil.com/playlist?list=PL123'), null);
+  assert.equal(parsePlaylistId('https://youtu.be/dQw4w9WgXcQ'), null);
+});
+
+test('key lock trzyma wysokość dźwięku, a roll wraca na miejsce (slip)', () => {
+  let Proc: any;
+  const g = globalThis as any;
+  g.sampleRate = SR; g.currentFrame = 0;
+  g.AudioWorkletProcessor = class { port = { postMessage: () => {}, onmessage: null }; };
+  g.registerProcessor = (_n: string, c: unknown) => (Proc = c);
+  new Function(readFileSync('public/deck-processor.js', 'utf8'))();
+  const tone = Float32Array.from({ length: SR * 10 }, (_, i) => Math.sin((2 * Math.PI * 440 * i) / SR));
+  const frequency = (keyLock: boolean) => {
+    const p = new Proc();
+    p.onMessage({ type: 'load', channels: [tone] });
+    p.onMessage({ type: 'rate', rate: 1.1 });
+    p.onMessage({ type: 'keyLock', on: keyLock });
+    p.onMessage({ type: 'play' });
+    const out: number[] = [];
+    for (let b = 0; b < 700; b++) { const o = [new Float32Array(128)]; p.process([], [o]); out.push(...o[0]); }
+    let crossings = 0;
+    for (let i = 4097; i < out.length; i++) if (out[i - 1] < 0 && out[i] >= 0) crossings++;
+    assert.ok(Math.abs(p.pos / (700 * 128) - 1.1) < 0.001);
+    return crossings / ((out.length - 4097) / SR);
+  };
+  assert.ok(Math.abs(frequency(true) - 440) < 4, `lock: ${frequency(true)}`);
+  assert.ok(Math.abs(frequency(false) - 484) < 3);
+
+  const p = new Proc();
+  p.onMessage({ type: 'load', channels: [tone] });
+  p.onMessage({ type: 'play' });
+  const run = (n: number) => { for (let b = 0; b < n; b++) p.process([], [[new Float32Array(128)]]); };
+  run(100);
+  p.onMessage({ type: 'roll', length: 0.1 });
+  run(300);
+  assert.ok(p.pos < 100 * 128 + 0.1 * SR);
+  p.onMessage({ type: 'roll', length: 0 });
+  assert.equal(Math.round(p.pos), 400 * 128);
+});
+
+test('downbeat: stopa od pierwszej próbki to takt 1', () => {
+  const x = new Float32Array(SR * 20);
+  for (let t = 0; t < 19; t += 60 / 126) {
+    const s = Math.round(t * SR);
+    for (let i = 0; i < 4000 && s + i < x.length; i++) x[s + i] = Math.sin((2 * Math.PI * 60 * i) / SR) * Math.exp(-i / 800);
+  }
+  const { bpm, offset } = detectBpm(x, SR);
+  assert.ok(Math.abs(findDownbeat(waveform(x, SR), bpm!, offset)) < 0.03);
+});
+
+// ---------- 1.1: biblioteka, aktualizacje, klawiatura, wyjścia ----------
+test('parser wyjścia yt-dlp -U', () => {
+  assert.equal(parseUpdateLine('yt-dlp is up to date (stable@2026.12.12)')?.phase, 'up-to-date');
+  assert.equal(parseUpdateLine('Updating to stable@2027.01.01 ...')?.phase, 'downloading');
+  const done = parseUpdateLine('Updated yt-dlp to stable@2027.01.01');
+  assert.equal(done?.phase, 'verifying');
+  assert.equal(done?.version, '2027.01.01');
+  assert.equal(parseUpdateLine('[debug] nic'), null);
+});
+
+test('błędy yt-dlp: martwe filmy kontra problemy przejściowe', () => {
+  assert.equal(classifyError('ERROR: Private video. Sign in').status, 'unavailable');
+  assert.equal(classifyError('ERROR: Video unavailable. This video has been removed').status, 'unavailable');
+  assert.equal(classifyError('Sign in to confirm your age').status, 'unavailable');
+  assert.equal(classifyError('Sign in to confirm you’re not a bot').rateLimited, true);
+  assert.equal(classifyError('Unable to download webpage: getaddrinfo failed').status, 'unknown');
+});
+
+test('domyślne skróty: bez konfliktów i dla każdej akcji', () => {
+  const used = Object.values(DEFAULT_BINDINGS);
+  assert.equal(new Set(used).size, used.length);
+  for (const a of ACTIONS) assert.ok(DEFAULT_BINDINGS[a.id], a.id);
+  assert.equal(comboOf({ code: 'KeyA', ctrlKey: true, shiftKey: true, altKey: false, metaKey: false }), 'Ctrl+Shift+KeyA');
+  assert.equal(comboOf({ code: 'ShiftLeft', ctrlKey: false, shiftKey: true, altKey: false, metaKey: false }), null);
+});
+
+test('odłączone urządzenia: master wraca na domyślne, słuchawki się wyłączają', () => {
+  const wanted = { masterSink: 'x', masterLabel: 'USB', cueSink: 'y', cueLabel: 'Starlight', cueChannels: 'auto' as const };
+  const gone = resolveOutputs(wanted, []);
+  assert.equal(gone.active.masterSink, '');
+  assert.equal(gone.active.cueSink, 'off');
+  assert.equal(gone.missing.length, 2);
+  assert.equal(resolveOutputs(wanted, [{ deviceId: 'nowe', label: 'Starlight' }]).active.cueSink, 'nowe');
+});
+
+const sample = () => newTrack({ sourceType: 'local', pathOrUrl: '/muzyka/a.mp3', title: 'A', artist: 'B' });
+const analysed = () => {
+  const data = new Uint8Array(20000).fill(100);
+  return { duration: 200, analysis: { wave: { binsPerSec: 100, peak: data, low: data, mid: data, high: data }, bpm: 70, beatOffset: 0.2, key: toTrackKey(9, true) } };
+};
+
+test('analiza nie nadpisuje zablokowanego BPM, a wymuszenie tak', () => {
+  const locked = withBpm({ ...sample(), bpm: 70, beatGridOffset: 1 }, 140);
+  const kept = applyAnalysis(locked, analysed(), false);
+  assert.equal(kept.bpm, 140);
+  assert.equal(kept.originalBpm, 70);
+  assert.equal(kept.beatGridOffset, 1);
+  assert.equal(applyAnalysis(locked, analysed(), true).bpm, 70);
+  assert.equal(kept.key, 'A minor');
+  assert.equal(kept.camelot, '8A');
+  assert.equal(parseKey(kept.key)?.camelot, '8A');
+  assert.equal(kept.waveformPeaks?.points, 3000);
+  assert.equal(expandWave(kept.waveformPeaks!, 200).peak[10], 100);
+});
+
+test('playlisty: zapis, odczyt, eksport i import; niebezpieczne wpisy odrzucane', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'df-'));
+  const store = new PlaylistStorage(path.join(dir, 'playlists'));
+  const track = { ...applyAnalysis(sample(), analysed(), false), hotCues: [{ index: 1, time: 5, label: 'x', color: 'red' }] };
+  const bad = { ...sample(), pathOrUrl: '/etc/passwd' };
+  const list = { version: 1 as const, id: 'test', name: 'Test', createdAt: 1, updatedAt: 1, tracks: [track, bad] };
+  await store.save(list);
+  const back = await store.load('test');
+  assert.equal(back.tracks.length, 1);
+  assert.deepEqual(back.tracks[0].hotCues, track.hotCues);
+  await store.exportTo(back, path.join(dir, 'export.json'));
+  const imported = await store.importFrom(path.join(dir, 'export.json'));
+  assert.notEqual(imported.id, 'test');
+  assert.equal((await store.list()).length, 2);
+  await assert.rejects(async () => store.load('../x'));
+  await rm(dir, { recursive: true, force: true });
+});
+
+test('skaner: statusy, limit równoległości, błąd sieci nie zabija utworu', async () => {
+  const tracks = new Map(['ok', 'brak', 'siec', 'prywatny'].map((n) => [n, { ...(n === 'ok' || n === 'brak' ? sample() : newTrack({ sourceType: 'youtube', pathOrUrl: `https://www.youtube.com/watch?v=${n.padEnd(11, 'x')}`, title: n, artist: '' })), id: n, pathOrUrl: n === 'ok' || n === 'brak' ? `/m/${n}.mp3` : `https://www.youtube.com/watch?v=${n.padEnd(11, 'x')}` }]));
+  let now = 0, max = 0, finished = 0;
+  const scanner = new PlaylistScanner({
+    youtubeDelayMs: 0,
+    api: {
+      fileExists: async (p) => p.includes('ok'),
+      readFile: async () => new ArrayBuffer(8),
+      ytCheck: async (id) => (id.startsWith('siec') ? { status: 'unknown', duration: null, reason: 'offline' } : { status: 'unavailable', duration: null, reason: 'Film prywatny' }),
+      ytDownload: async () => { throw new Error('nie powinno'); },
+      ytRead: async () => new ArrayBuffer(0),
+      ytCancel: async () => {},
+    },
+    analyse: async () => { max = Math.max(max, ++now); await new Promise((r) => setTimeout(r, 5)); now--; return analysed(); },
+    onTrack: (id, change) => tracks.set(id, change(tracks.get(id)!)),
+    onProgress: (p) => { finished = p.done; },
+  });
+  await scanner.scan([...tracks.values()]);
+  assert.equal(finished, 4);
+  assert.ok(max <= 2);
+  assert.equal(tracks.get('ok')!.status, 'available');
+  assert.equal(tracks.get('brak')!.status, 'unavailable');
+  assert.equal(tracks.get('siec')!.status, 'pending');
+  assert.equal(tracks.get('prywatny')!.errorReason, 'Film prywatny');
+});

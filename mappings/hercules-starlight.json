@@ -1,0 +1,1017 @@
+{
+  "name": "Hercules DJControl Starlight",
+  "match": [
+    "Starlight"
+  ],
+  "audioMatch": "Starlight",
+  "jogTicksPerRev": 248,
+  "init": [
+    [
+      144,
+      36,
+      0
+    ],
+    [
+      176,
+      127,
+      127
+    ]
+  ],
+  "shutdown": [
+    [
+      144,
+      36,
+      127
+    ]
+  ],
+  "vu": [
+    {
+      "deck": "a",
+      "status": 145,
+      "data": 35
+    },
+    {
+      "deck": "b",
+      "status": 146,
+      "data": 35
+    }
+  ],
+  "bindings": [
+    {
+      "type": "note",
+      "channel": 0,
+      "number": 3,
+      "control": "mixer.shift",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 1,
+      "number": 3,
+      "control": "mixer.vinyl",
+      "mode": "button"
+    },
+    {
+      "type": "cc",
+      "channel": 0,
+      "number": 0,
+      "control": "mixer.crossfader",
+      "mode": "absolute"
+    },
+    {
+      "type": "note",
+      "channel": 1,
+      "number": 7,
+      "control": "a.play",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 1,
+      "number": 6,
+      "control": "a.cue",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 1,
+      "number": 5,
+      "control": "a.sync",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 1,
+      "number": 12,
+      "control": "mixer.a.pfl",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 1,
+      "number": 8,
+      "control": "a.jogTouch",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 4,
+      "number": 7,
+      "control": "a.playStutter",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 4,
+      "number": 6,
+      "control": "a.toStart",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 4,
+      "number": 5,
+      "control": "a.pitchRange",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 4,
+      "number": 8,
+      "control": "a.jogTouchShift",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 4,
+      "number": 12,
+      "control": "mixer.cueMaster",
+      "mode": "button"
+    },
+    {
+      "type": "cc",
+      "channel": 1,
+      "number": 0,
+      "control": "mixer.a.fader",
+      "mode": "absolute"
+    },
+    {
+      "type": "cc",
+      "channel": 1,
+      "number": 1,
+      "control": "mixer.a.filter",
+      "mode": "absolute",
+      "takeover": true
+    },
+    {
+      "type": "cc",
+      "channel": 1,
+      "number": 2,
+      "control": "mixer.a.low",
+      "mode": "absolute",
+      "takeover": true
+    },
+    {
+      "type": "cc",
+      "channel": 1,
+      "number": 8,
+      "control": "a.pitch",
+      "mode": "absolute",
+      "lsb": 40,
+      "takeover": true
+    },
+    {
+      "type": "cc",
+      "channel": 1,
+      "number": 10,
+      "control": "a.jogTop",
+      "mode": "relative-2c"
+    },
+    {
+      "type": "cc",
+      "channel": 1,
+      "number": 9,
+      "control": "a.jogBend",
+      "mode": "relative-2c"
+    },
+    {
+      "type": "cc",
+      "channel": 4,
+      "number": 10,
+      "control": "a.jogSeek",
+      "mode": "relative-2c"
+    },
+    {
+      "type": "cc",
+      "channel": 4,
+      "number": 1,
+      "control": "a.fxAmount",
+      "mode": "absolute"
+    },
+    {
+      "type": "cc",
+      "channel": 4,
+      "number": 2,
+      "control": "a.fxAmount",
+      "mode": "absolute"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 0,
+      "control": "a.hotcue1",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 8,
+      "control": "a.hotcueClear1",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 16,
+      "control": "a.loop1",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 32,
+      "control": "a.fx1",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 40,
+      "control": "a.fxSelect1",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 48,
+      "control": "a.sampler1",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 1,
+      "control": "a.hotcue2",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 9,
+      "control": "a.hotcueClear2",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 17,
+      "control": "a.loop2",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 33,
+      "control": "a.fx2",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 41,
+      "control": "a.fxSelect2",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 49,
+      "control": "a.sampler2",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 2,
+      "control": "a.hotcue3",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 10,
+      "control": "a.hotcueClear3",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 18,
+      "control": "a.loop4",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 34,
+      "control": "a.fx3",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 42,
+      "control": "a.fxSelect3",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 50,
+      "control": "a.sampler3",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 3,
+      "control": "a.hotcue4",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 11,
+      "control": "a.hotcueClear4",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 19,
+      "control": "a.loop8",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 35,
+      "control": "a.fx4",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 51,
+      "control": "a.sampler4",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 2,
+      "number": 7,
+      "control": "b.play",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 2,
+      "number": 6,
+      "control": "b.cue",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 2,
+      "number": 5,
+      "control": "b.sync",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 2,
+      "number": 12,
+      "control": "mixer.b.pfl",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 2,
+      "number": 8,
+      "control": "b.jogTouch",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 5,
+      "number": 7,
+      "control": "b.playStutter",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 5,
+      "number": 6,
+      "control": "b.toStart",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 5,
+      "number": 5,
+      "control": "b.pitchRange",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 5,
+      "number": 8,
+      "control": "b.jogTouchShift",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 5,
+      "number": 12,
+      "control": "mixer.headSplit",
+      "mode": "button"
+    },
+    {
+      "type": "cc",
+      "channel": 2,
+      "number": 0,
+      "control": "mixer.b.fader",
+      "mode": "absolute"
+    },
+    {
+      "type": "cc",
+      "channel": 2,
+      "number": 1,
+      "control": "mixer.b.filter",
+      "mode": "absolute",
+      "takeover": true
+    },
+    {
+      "type": "cc",
+      "channel": 2,
+      "number": 2,
+      "control": "mixer.b.low",
+      "mode": "absolute",
+      "takeover": true
+    },
+    {
+      "type": "cc",
+      "channel": 2,
+      "number": 8,
+      "control": "b.pitch",
+      "mode": "absolute",
+      "lsb": 40,
+      "takeover": true
+    },
+    {
+      "type": "cc",
+      "channel": 2,
+      "number": 10,
+      "control": "b.jogTop",
+      "mode": "relative-2c"
+    },
+    {
+      "type": "cc",
+      "channel": 2,
+      "number": 9,
+      "control": "b.jogBend",
+      "mode": "relative-2c"
+    },
+    {
+      "type": "cc",
+      "channel": 5,
+      "number": 10,
+      "control": "b.jogSeek",
+      "mode": "relative-2c"
+    },
+    {
+      "type": "cc",
+      "channel": 5,
+      "number": 1,
+      "control": "b.fxAmount",
+      "mode": "absolute"
+    },
+    {
+      "type": "cc",
+      "channel": 5,
+      "number": 2,
+      "control": "b.fxAmount",
+      "mode": "absolute"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 0,
+      "control": "b.hotcue1",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 8,
+      "control": "b.hotcueClear1",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 16,
+      "control": "b.loop1",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 32,
+      "control": "b.fx1",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 40,
+      "control": "b.fxSelect1",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 48,
+      "control": "b.sampler1",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 1,
+      "control": "b.hotcue2",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 9,
+      "control": "b.hotcueClear2",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 17,
+      "control": "b.loop2",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 33,
+      "control": "b.fx2",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 41,
+      "control": "b.fxSelect2",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 49,
+      "control": "b.sampler2",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 2,
+      "control": "b.hotcue3",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 10,
+      "control": "b.hotcueClear3",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 18,
+      "control": "b.loop4",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 34,
+      "control": "b.fx3",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 42,
+      "control": "b.fxSelect3",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 50,
+      "control": "b.sampler3",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 3,
+      "control": "b.hotcue4",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 11,
+      "control": "b.hotcueClear4",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 19,
+      "control": "b.loop8",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 35,
+      "control": "b.fx4",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 51,
+      "control": "b.sampler4",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 43,
+      "control": "a.fxSelect4",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 43,
+      "control": "b.fxSelect4",
+      "mode": "button"
+    }
+  ],
+  "leds": [
+    {
+      "control": "a.scratchMode",
+      "channel": 1,
+      "note": 3,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "a.play",
+      "channel": 1,
+      "note": 7,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "a.cue",
+      "channel": 1,
+      "note": 6,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "a.sync",
+      "channel": 1,
+      "note": 5,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "mixer.a.pfl",
+      "channel": 1,
+      "note": 12,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "a.hotcue1",
+      "channel": 6,
+      "note": 0,
+      "on": 126,
+      "off": 0
+    },
+    {
+      "control": "a.hotcueClear1",
+      "channel": 6,
+      "note": 8,
+      "on": 126,
+      "off": 0
+    },
+    {
+      "control": "a.loop1",
+      "channel": 6,
+      "note": 16,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "a.fx1",
+      "channel": 6,
+      "note": 32,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "a.sampler1",
+      "channel": 6,
+      "note": 48,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "a.hotcue2",
+      "channel": 6,
+      "note": 1,
+      "on": 126,
+      "off": 0
+    },
+    {
+      "control": "a.hotcueClear2",
+      "channel": 6,
+      "note": 9,
+      "on": 126,
+      "off": 0
+    },
+    {
+      "control": "a.loop2",
+      "channel": 6,
+      "note": 17,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "a.fx2",
+      "channel": 6,
+      "note": 33,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "a.sampler2",
+      "channel": 6,
+      "note": 49,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "a.hotcue3",
+      "channel": 6,
+      "note": 2,
+      "on": 126,
+      "off": 0
+    },
+    {
+      "control": "a.hotcueClear3",
+      "channel": 6,
+      "note": 10,
+      "on": 126,
+      "off": 0
+    },
+    {
+      "control": "a.loop4",
+      "channel": 6,
+      "note": 18,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "a.fx3",
+      "channel": 6,
+      "note": 34,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "a.sampler3",
+      "channel": 6,
+      "note": 50,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "a.hotcue4",
+      "channel": 6,
+      "note": 3,
+      "on": 126,
+      "off": 0
+    },
+    {
+      "control": "a.hotcueClear4",
+      "channel": 6,
+      "note": 11,
+      "on": 126,
+      "off": 0
+    },
+    {
+      "control": "a.loop8",
+      "channel": 6,
+      "note": 19,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "a.fx4",
+      "channel": 6,
+      "note": 35,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "a.sampler4",
+      "channel": 6,
+      "note": 51,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "b.play",
+      "channel": 2,
+      "note": 7,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "b.cue",
+      "channel": 2,
+      "note": 6,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "b.sync",
+      "channel": 2,
+      "note": 5,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "mixer.b.pfl",
+      "channel": 2,
+      "note": 12,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "b.hotcue1",
+      "channel": 7,
+      "note": 0,
+      "on": 126,
+      "off": 0
+    },
+    {
+      "control": "b.hotcueClear1",
+      "channel": 7,
+      "note": 8,
+      "on": 126,
+      "off": 0
+    },
+    {
+      "control": "b.loop1",
+      "channel": 7,
+      "note": 16,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "b.fx1",
+      "channel": 7,
+      "note": 32,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "b.sampler1",
+      "channel": 7,
+      "note": 48,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "b.hotcue2",
+      "channel": 7,
+      "note": 1,
+      "on": 126,
+      "off": 0
+    },
+    {
+      "control": "b.hotcueClear2",
+      "channel": 7,
+      "note": 9,
+      "on": 126,
+      "off": 0
+    },
+    {
+      "control": "b.loop2",
+      "channel": 7,
+      "note": 17,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "b.fx2",
+      "channel": 7,
+      "note": 33,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "b.sampler2",
+      "channel": 7,
+      "note": 49,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "b.hotcue3",
+      "channel": 7,
+      "note": 2,
+      "on": 126,
+      "off": 0
+    },
+    {
+      "control": "b.hotcueClear3",
+      "channel": 7,
+      "note": 10,
+      "on": 126,
+      "off": 0
+    },
+    {
+      "control": "b.loop4",
+      "channel": 7,
+      "note": 18,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "b.fx3",
+      "channel": 7,
+      "note": 34,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "b.sampler3",
+      "channel": 7,
+      "note": 50,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "b.hotcue4",
+      "channel": 7,
+      "note": 3,
+      "on": 126,
+      "off": 0
+    },
+    {
+      "control": "b.hotcueClear4",
+      "channel": 7,
+      "note": 11,
+      "on": 126,
+      "off": 0
+    },
+    {
+      "control": "b.loop8",
+      "channel": 7,
+      "note": 19,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "b.fx4",
+      "channel": 7,
+      "note": 35,
+      "on": 127,
+      "off": 0
+    },
+    {
+      "control": "b.sampler4",
+      "channel": 7,
+      "note": 51,
+      "on": 127,
+      "off": 0
+    }
+  ]
+}

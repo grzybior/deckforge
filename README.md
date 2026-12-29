@@ -1,1 +1,149 @@
-# deckforge
+# DeckForge – 2-deckowa aplikacja DJ na Windows
+
+Electron + React + TypeScript + Tailwind, Web Audio (AudioWorklet), yt-dlp, Web MIDI.
+
+## Uruchomienie
+
+1. Zainstaluj Node.js 22 LTS lub nowszy (x64) z nodejs.org.
+2. Rozpakuj projekt, otwórz PowerShell w katalogu `deckforge`:
+
+```powershell
+npm install
+npm run fetch-bin   # pobiera bin\yt-dlp.exe (z kontrolą SHA-256) i bin\deno.exe
+npm run dev         # tryb deweloperski (Vite + Electron)
+npm start           # build produkcyjny i start
+npm run dist        # instalator w release\
+```
+
+`deno.exe` to runtime JavaScript, którego yt-dlp potrzebuje do YouTube. Obie binarki trafiają do
+instalatora (`extraResources`). Ręcznie: wrzuć je do `bin\`. Gdy YouTube przestanie działać, uruchom
+ponownie `npm run fetch-bin` i przebuduj (yt-dlp trzeba często aktualizować).
+
+Plik `.exe` nie jest podpisany, więc Windows SmartScreen pokaże ostrzeżenie. Jeśli electron-builder
+zgłosi błąd tworzenia dowiązań symbolicznych, włącz w Windows „Tryb dewelopera”.
+
+## Hercules DJControl Starlight
+
+Podłącz kontroler przed lub po starcie – mapowanie włącza się samo, po nazwie urządzenia.
+
+**Audio:** słuchawki w gniazdo HEADPHONE, głośniki w MASTER. W „Ustawienia → Audio / Wyjścia” wybierz wyjście Master =
+Starlight, Słuchawki = Starlight, kanały „3/4”. Przy pierwszym podłączeniu aplikacja próbuje zrobić to sama.
+Jeśli Ustawienia pokazują tylko 2 kanały: zainstaluj sterownik Hercules, a w Windows (Panel
+sterowania → Dźwięk → Starlight → Konfiguruj) wybierz układ 4-kanałowy (Quadraphonic).
+
+### Tryby padów (przyciski na kontrolerze)
+
+| Tryb | Jak włączyć | Pady 1-4 | SHIFT + pad |
+|---|---|---|---|
+| Hot Cue | HOT CUE | ustaw / skocz | usuń |
+| Loop | LOOP | pętla 1 / 2 / 4 / 8 beatów | – |
+| FX | SHIFT + HOT CUE | Echo / Reverb / Flanger (wł./wył.), Roll (trzymaj) | wariant efektu / długość Roll |
+| Sampler | SHIFT + LOOP | Kick / Clap / Hat / Horn | – |
+
+SHIFT + pad 4 w trybie FX nie występuje w mapowaniu Mixxx; jeśli nie działa, użyj prawego przycisku na „Roll”.
+Sample podmienisz, upuszczając plik (WAV, MP3…) na pad na ekranie; prawy przycisk przywraca wbudowany.
+
+### Przełącznik Bass / Filter
+
+Przycisk nie świeci = gałka steruje **Low**; świeci = **Filter** (LPF w lewo, HPF w prawo). Diodę i
+przełączanie obsługuje sam kontroler, a aplikacja rozpoznaje tryb po numerze CC. SHIFT + gałka = FX Mix.
+Po zmianie trybu działa soft takeover: przekręć gałkę przez wartość widoczną na ekranie, żeby ją „złapać”.
+
+### Pozostałe kontrolki
+
+| Kontrolka | Działanie | Z SHIFT |
+|---|---|---|
+| Play / Cue | jak w CDJ | stutter / skok na początek |
+| Sync | tempo i faza | zakres ±8 / 10 / 16 / 100% |
+| Jog góra (dotyk) | scratch | szybkie przewijanie |
+| Jog krawędź | pitch bend | szybkie przewijanie |
+| Vinyl | scratch wł./wył. | – |
+| Fader tempa | pitch ±10% z soft takeover | – |
+| Słuchawki A / B | PFL | Cue Master / Split |
+
+Gałki MASTER i HEADPHONES nie występują w mapowaniu Mixxx – aplikacja ich nie odczytuje.
+Gdy fader tempa działa odwrotnie, zaznacz „Odwróć fader tempa” w Ustawieniach (zakładka MIDI).
+
+Numery komunikatów pochodzą z mapowania Starlight w projekcie Mixxx (mixxxdj/mixxx). Dołączone jest
+też mapowanie Numark Party Mix (z tego samego źródła).
+
+## Beatgrid, tonacja, playlisty
+
+- **Siatka:** ◀ GRID / GRID ▶ przesuwa o 10 ms, BEAT 1 ustawia początek taktu pod playheadem, ÷2 / ×2 poprawia BPM. Poprawki są zapamiętywane.
+- **Tonacja:** plakietka Camelot na decku i na liście. „Analizuj tonacje” liczy ją dla plików lokalnych; utwory z YouTube dostają ją po załadowaniu. Zielony wiersz pasuje do utworu, który właśnie gra.
+- **KEY LOCK** (G / H): zmiana tempa nie zmienia tonacji. Przy dużych zmianach słychać artefakty.
+- **Playlisty** (zakładka „Playlisty”): pliki lokalne i YouTube, także z linku `list=…` (do 500 utworów, bez prywatnych).
+  Zapis automatyczny w `%APPDATA%\DeckForge\playlists\`, eksport i import `.json` przyciskami.
+- **Skanuj playlistę:** sprawdza dostępność, liczy czas, przebieg, BPM, siatkę i tonację (2 utwory naraz).
+  Utwory z YouTube są przy tym pobierane do cache. 🟢 gotowy, 🟡 do analizy lub błąd sieci, 🔴 niedostępny („Podmień”).
+  Przy limicie YouTube skaner przestaje odpytywać; wróć do niego później.
+- **Poprawki BPM:** ÷2 / x2, TAP albo wpisz liczbę na decku i naciśnij Enter. 🔒 = skaner tego nie nadpisze,
+  chyba że zaznaczysz „Wymuś ponowną analizę wszystkiego”.
+- **Pętle:** 💾 zapisuje aktywną pętlę (L1, L2…), prawy przycisk myszy ją usuwa.
+
+## MIDI Learn
+
+„MIDI Learn” → kliknij kontrolkę na ekranie → porusz elementem na kontrolerze. Zapis:
+`%APPDATA%\DeckForge\midi-mappings.json`. Własne przypisania mają pierwszeństwo przed presetem. Esc kończy.
+
+## Skróty klawiaturowe
+Zmienisz je w „Ustawienia → Klawiatura” (kliknij pole, naciśnij klawisz). Zapis: `keyboard-bindings.json`.
+
+| Funkcja | Deck A | Deck B |
+|---|---|---|
+| Play / Cue / Sync | Z / X / C | / · . · , |
+| Pitch Bend − / + (trzymaj) | R / T | Y / U |
+| EQ High, Mid, Low (+ / −) | Q/A, W/S, E/D | I/K, O/L, P/; |
+| Hot Cue 1–4 (Shift = usuń) | 1–4 | 7–0 |
+| Tap / Loop 4 / wyjście z pętli | V / B / Shift+B | M / N / Shift+N |
+| Słuchawki / Key Lock | F / G | J / H |
+
+Strzałki: lewo/prawo crossfader, góra/dół lista.
+
+## Master na głośnikach laptopa, odsłuch w Starlight
+1. Podłącz Starlight, słuchawki w gniazdo HEADPHONE.
+2. Windows → Dźwięk: urządzeniem domyślnym ustaw głośniki laptopa.
+3. DeckForge → Ustawienia → Audio / Wyjścia: Master = głośniki laptopa, Słuchawki = Starlight, kanały „3/4”.
+4. „Testuj” przy obu (Master: 1 sygnał, słuchawki: 2) i włącz CUE na decku.
+
+Dwie karty mają osobne zegary, więc słuchawki mogą być minimalnie opóźnione względem głośników.
+Gdy to przeszkadza, użyj Starlight jako Master i słuchawek jednocześnie.
+Po odłączeniu urządzenia Master wraca na domyślne, a odsłuch się wyłącza.
+
+## Aktualizacje
+Aplikacja i yt-dlp: zob. [UPDATES.md](UPDATES.md). Dane użytkownika (`%APPDATA%\DeckForge`) zostają po aktualizacji.
+
+## Architektura
+
+```
+deckforge/
+├─ electron/main.ts        okno, protokół app://, uprawnienia, IPC, cache, mapowania
+├─ electron/preload.ts     wąskie API window.dj (contextBridge)
+├─ electron/ytdlp.ts       yt-dlp jako child_process (bez powłoki), playlisty
+├─ electron/playlists.ts   zapisane playlisty (JSON)
+├─ shared/types.ts         typy IPC i MIDI
+├─ public/deck-processor.js  AudioWorklet: pitch, scratch, pętle, roll, key lock
+├─ src/audio/              AudioEngine.ts, effects.ts, KeyAnalyzer.ts, sampler.ts, analiza (Worker)
+├─ src/midi/MidiManager.ts hot-plug, mapowania, Learn, diody
+├─ src/actions.ts          wspólna mapa akcji (UI, klawiatura, MIDI)
+├─ src/App.tsx, src/components/  (BeatgridWaveform.tsx, KeyBadge.tsx …)
+├─ mappings/*.json         presety kontrolerów
+└─ scripts/, tests/
+```
+
+**Przepływ:**
+- YouTube: UI → `window.dj.ytDownload(url)` → IPC → main uruchamia yt-dlp → plik `.m4a/.webm` w
+  `%APPDATA%\DeckForge\audio-cache` → `ytRead(id)` zwraca ArrayBuffer → `decodeAudioData` → worklet. Postęp: `yt:progress`.
+- MIDI: Web MIDI w rendererze → MidiManager → `dispatch()` → AudioEngine. Main tylko przechowuje JSON.
+- Sygnał: Worklet → Trim → EQ (izolator LR4 250 Hz / 4 kHz, środek 1 kHz, pełne Kill) → HPF/LPF → FX → [PFL → słuchawki] →
+  Fader → Crossfader → Master → limiter → Analyser → wyjście.
+- Bezpieczeństwo: contextIsolation, sandbox, CSP, sprawdzanie nadawcy IPC, tylko linki YouTube,
+  renderer nie podaje ścieżek plików.
+
+## Ograniczenia
+
+- BPM i tonacja są szacunkowe (popraw przyciskiem TAP).
+- Własne sample trzeba załadować ponownie po restarcie; tryb słuchawek „osobne urządzenie” ma większą
+  latencję niż kanały 3/4.
+- Pobieranie z YouTube narusza co do zasady regulamin serwisu, a publiczne granie wymaga praw do
+  utworów. Korzystaj z materiałów, do których masz prawo.

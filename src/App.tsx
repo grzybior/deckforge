@@ -1,0 +1,151 @@
+import { useCallback, useEffect, useState } from 'react';
+import { engine, type DeckId, type TrackSource } from './audio/AudioEngine';
+import { midi } from './midi/MidiManager';
+import { DeckView } from './components/DeckView';
+import { Mixer } from './components/Mixer';
+import { Browser, localItem, localSource, type LocalItem } from './components/Browser';
+import { YtDlpUpdateBanner } from './components/YtDlpUpdateBanner';
+import { keyboard } from './input/KeyboardManager';
+import { library } from './library/store';
+import { outputs } from './audio/outputController';
+import { listOutputs } from './audio/outputs';
+import { Settings } from './components/Settings';
+import { BeatgridWaveform } from './components/BeatgridWaveform';
+import { useMidi } from './components/hooks';
+
+export default function App() {
+  useMidi();
+  const [items, setItems] = useState<LocalItem[]>([]);
+  const [toast, setToast] = useState('');
+  const [settings, setSettings] = useState(false);
+  const [learn, setLearn] = useState(false);
+
+  const notify = useCallback((msg: string) => setToast(msg), []);
+  const addItems = useCallback((add: LocalItem[]) => {
+    const audio = add.filter((i) => /\.(mp3|wav|flac|m4a|aac|ogg|opus)$/i.test(i.name));
+    setItems((old) => [...old, ...audio.filter((a) => !old.some((o) => o.key === a.key))]);
+  }, []);
+
+  const load = useCallback(async (deck: DeckId, make: () => Promise<TrackSource>) => {
+    try {
+      if (engine.decks[deck].playing) throw new Error(`Deck ${deck.toUpperCase()} gra - zatrzymaj go przed załadowaniem.`);
+      await engine.load(deck, await make());
+    } catch (e) {
+      notify(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e));
+    }
+  }, [notify]);
+
+  // przeciągnięty plik: proces główny rejestruje ścieżkę, dzięki temu można ją zapisać w playliście
+  const dropFiles = useCallback(async (files: File[]) => {
+    const added = (await Promise.all(files.map((f) => window.dj.registerDropped(f)))).flatMap((f) => (f ? [localItem(f)] : []));
+    addItems(added);
+    return added;
+  }, [addItems]);
+  const dropOnDeck = useCallback((deck: DeckId, file: File) => {
+    void dropFiles([file]).then(([item]) => item && load(deck, () => localSource(item)));
+  }, [dropFiles, load]);
+
+  // wbudowana karta kontrolera: przy pierwszym podłączeniu Master 1/2 + słuchawki 3/4
+  useEffect(() => {
+    midi.onDevice = (mapping) => {
+      if (!mapping.audioMatch || outputs.hasSaved) return;
+      void listOutputs().then((list) => {
+        const out = list.find((d) => d.label.toLowerCase().includes(mapping.audioMatch!.toLowerCase()));
+        if (out) void outputs.choose({ masterSink: out.deviceId, masterLabel: out.label, cueSink: out.deviceId, cueLabel: out.label, cueChannels: 'auto' });
+      });
+    };
+  }, []);
+
+  // plik upuszczony na pad samplera zastępuje sample
+  const loadSample = useCallback(async (deck: DeckId, slot: number, file: File) => {
+    try {
+      await engine.loadSample(deck, slot, file.name.replace(/\.[^.]+$/, ''), await file.arrayBuffer());
+    } catch (e) {
+      notify(e instanceof Error ? e.message : String(e));
+    }
+  }, [notify]);
+  useEffect(() => {
+    engine.onError = notify;
+    library.onError = notify;
+    outputs.onNotice = notify;
+    const detachKeyboard = keyboard.attach();
+    let stopOutputs: (() => void) | undefined;
+    void (async () => {
+      await engine.init();
+      await keyboard.load();
+      await library.init();
+      stopOutputs = await outputs.start();
+      await midi.start();
+    })().catch((e) => notify(`Start: ${e.message}`));
+    const stopDrop = (e: Event) => e.preventDefault(); // upuszczony plik nie może przeładować okna
+    window.addEventListener('dragover', stopDrop);
+    window.addEventListener('drop', stopDrop);
+    return () => {
+      window.removeEventListener('dragover', stopDrop);
+      window.removeEventListener('drop', stopDrop);
+      midi.stop();
+      detachKeyboard();
+      stopOutputs?.();
+    };
+  }, [notify]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(''), 6000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // Esc zamyka okna (pozostałe skróty obsługuje KeyboardManager)
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') { setLearn(false); setSettings(false); midi.learn(null); }
+    };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, []);
+
+  // MIDI Learn: przechwytujemy kliknięcie zanim dotrze do kontrolki
+  useEffect(() => {
+    if (!learn) return;
+    const grab = (e: Event) => {
+      const el = (e.target as HTMLElement).closest('[data-midi]');
+      if (!el) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.type === 'pointerdown') {
+        document.querySelector('.learn-target')?.classList.remove('learn-target');
+        el.classList.add('learn-target');
+        midi.learn(el.getAttribute('data-midi'));
+      }
+    };
+    const types = ['pointerdown', 'click', 'dblclick', 'contextmenu', 'wheel'];
+    types.forEach((t) => window.addEventListener(t, grab, { capture: true, passive: false }));
+    return () => {
+      types.forEach((t) => window.removeEventListener(t, grab, { capture: true }));
+      document.querySelector('.learn-target')?.classList.remove('learn-target');
+      midi.learn(null);
+    };
+  }, [learn]);
+
+  return (
+    <div className={`grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_10rem_minmax(0,2.1fr)_minmax(0,1fr)] gap-2 p-2 ${learn ? 'learn' : ''}`}>
+      <header className="flex items-center gap-3">
+        <h1 className="text-lg font-black tracking-widest">DECK<span className="text-cyan-400">FORGE</span></h1>
+        <span className="text-xs text-zinc-500">{midi.devices.length ? `MIDI: ${midi.devices.join(', ')}` : 'MIDI: brak kontrolera'}</span>
+        {learn && <span className="text-xs text-amber-400">{midi.learning ? `Porusz kontrolką na kontrolerze → ${midi.learning}` : 'Kliknij kontrolkę w programie (Esc = koniec)'}</span>}
+        <button className={`btn ml-auto ${learn ? 'btn-on' : ''}`} onClick={() => setLearn((v) => !v)}>MIDI Learn</button>
+        <button className="btn" onClick={() => setSettings(true)}>⚙ Ustawienia</button>
+      </header>
+      <BeatgridWaveform />
+      <main className="grid min-h-0 grid-cols-[minmax(0,1fr)_22rem_minmax(0,1fr)] grid-rows-1 gap-2">
+        <DeckView deck="a" onDropFile={dropOnDeck} onDropSample={(slot, f) => void loadSample('a', slot, f)} />
+        <Mixer />
+        <DeckView deck="b" onDropFile={dropOnDeck} onDropSample={(slot, f) => void loadSample('b', slot, f)} />
+      </main>
+      <Browser items={items} addItems={addItems} dropFiles={dropFiles} load={load} notify={notify} />
+      <YtDlpUpdateBanner />
+      {settings && <Settings onClose={() => setSettings(false)} />}
+      {toast && <div role="alert" className="fixed right-4 bottom-4 z-30 max-w-md rounded-lg border border-red-500 bg-zinc-900 p-3 text-sm" onClick={() => setToast('')}>{toast}</div>}
+    </div>
+  );
+}

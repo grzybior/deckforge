@@ -1,0 +1,435 @@
+{
+  "name": "Numark Party Mix",
+  "match": [
+    "Party Mix"
+  ],
+  "jogTicksPerRev": 340,
+  "init": [
+    [
+      240,
+      0,
+      1,
+      63,
+      56,
+      72,
+      247
+    ]
+  ],
+  "bindings": [
+    {
+      "type": "note",
+      "channel": 0,
+      "number": 0,
+      "control": "a.play",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 0,
+      "number": 1,
+      "control": "a.cue",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 0,
+      "number": 2,
+      "control": "a.sync",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 0,
+      "number": 7,
+      "control": "a.scratchMode",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 0,
+      "number": 27,
+      "control": "mixer.a.pfl",
+      "mode": "button"
+    },
+    {
+      "type": "cc",
+      "channel": 0,
+      "number": 23,
+      "control": "mixer.a.trim",
+      "mode": "absolute"
+    },
+    {
+      "type": "cc",
+      "channel": 0,
+      "number": 24,
+      "control": "mixer.a.high",
+      "mode": "absolute"
+    },
+    {
+      "type": "cc",
+      "channel": 0,
+      "number": 25,
+      "control": "mixer.a.low",
+      "mode": "absolute"
+    },
+    {
+      "type": "cc",
+      "channel": 0,
+      "number": 28,
+      "control": "mixer.a.fader",
+      "mode": "absolute"
+    },
+    {
+      "type": "cc",
+      "channel": 0,
+      "number": 9,
+      "control": "a.pitch",
+      "mode": "absolute"
+    },
+    {
+      "type": "cc",
+      "channel": 0,
+      "number": 6,
+      "control": "a.jog",
+      "mode": "relative-2c"
+    },
+    {
+      "type": "note",
+      "channel": 4,
+      "number": 0,
+      "control": "a.padModeHotcue",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 4,
+      "number": 11,
+      "control": "a.padModeLoop",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 4,
+      "number": 20,
+      "control": "a.pad1",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 4,
+      "number": 21,
+      "control": "a.pad2",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 4,
+      "number": 22,
+      "control": "a.pad3",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 4,
+      "number": 23,
+      "control": "a.pad4",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 15,
+      "number": 2,
+      "control": "a.load",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 1,
+      "number": 0,
+      "control": "b.play",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 1,
+      "number": 1,
+      "control": "b.cue",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 1,
+      "number": 2,
+      "control": "b.sync",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 1,
+      "number": 7,
+      "control": "b.scratchMode",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 1,
+      "number": 27,
+      "control": "mixer.b.pfl",
+      "mode": "button"
+    },
+    {
+      "type": "cc",
+      "channel": 1,
+      "number": 23,
+      "control": "mixer.b.trim",
+      "mode": "absolute"
+    },
+    {
+      "type": "cc",
+      "channel": 1,
+      "number": 24,
+      "control": "mixer.b.high",
+      "mode": "absolute"
+    },
+    {
+      "type": "cc",
+      "channel": 1,
+      "number": 25,
+      "control": "mixer.b.low",
+      "mode": "absolute"
+    },
+    {
+      "type": "cc",
+      "channel": 1,
+      "number": 28,
+      "control": "mixer.b.fader",
+      "mode": "absolute"
+    },
+    {
+      "type": "cc",
+      "channel": 1,
+      "number": 9,
+      "control": "b.pitch",
+      "mode": "absolute"
+    },
+    {
+      "type": "cc",
+      "channel": 1,
+      "number": 6,
+      "control": "b.jog",
+      "mode": "relative-2c"
+    },
+    {
+      "type": "note",
+      "channel": 5,
+      "number": 0,
+      "control": "b.padModeHotcue",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 5,
+      "number": 11,
+      "control": "b.padModeLoop",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 5,
+      "number": 20,
+      "control": "b.pad1",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 5,
+      "number": 21,
+      "control": "b.pad2",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 5,
+      "number": 22,
+      "control": "b.pad3",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 5,
+      "number": 23,
+      "control": "b.pad4",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 15,
+      "number": 3,
+      "control": "b.load",
+      "mode": "button"
+    },
+    {
+      "type": "cc",
+      "channel": 15,
+      "number": 8,
+      "control": "mixer.crossfader",
+      "mode": "absolute"
+    },
+    {
+      "type": "cc",
+      "channel": 15,
+      "number": 10,
+      "control": "mixer.master",
+      "mode": "absolute"
+    },
+    {
+      "type": "cc",
+      "channel": 15,
+      "number": 12,
+      "control": "mixer.hpVol",
+      "mode": "absolute"
+    },
+    {
+      "type": "cc",
+      "channel": 15,
+      "number": 13,
+      "control": "mixer.cueMix",
+      "mode": "absolute"
+    },
+    {
+      "type": "cc",
+      "channel": 15,
+      "number": 0,
+      "control": "library.scroll",
+      "mode": "relative-2c"
+    }
+  ],
+  "leds": [
+    {
+      "control": "a.play",
+      "channel": 0,
+      "note": 0,
+      "on": 127,
+      "off": 1
+    },
+    {
+      "control": "a.cue",
+      "channel": 0,
+      "note": 1,
+      "on": 127,
+      "off": 1
+    },
+    {
+      "control": "a.sync",
+      "channel": 0,
+      "note": 2,
+      "on": 127,
+      "off": 1
+    },
+    {
+      "control": "a.scratchMode",
+      "channel": 0,
+      "note": 7,
+      "on": 127,
+      "off": 1
+    },
+    {
+      "control": "mixer.a.pfl",
+      "channel": 0,
+      "note": 27,
+      "on": 127,
+      "off": 1
+    },
+    {
+      "control": "a.pad1",
+      "channel": 4,
+      "note": 20,
+      "on": 127,
+      "off": 1
+    },
+    {
+      "control": "a.pad2",
+      "channel": 4,
+      "note": 21,
+      "on": 127,
+      "off": 1
+    },
+    {
+      "control": "a.pad3",
+      "channel": 4,
+      "note": 22,
+      "on": 127,
+      "off": 1
+    },
+    {
+      "control": "a.pad4",
+      "channel": 4,
+      "note": 23,
+      "on": 127,
+      "off": 1
+    },
+    {
+      "control": "b.play",
+      "channel": 1,
+      "note": 0,
+      "on": 127,
+      "off": 1
+    },
+    {
+      "control": "b.cue",
+      "channel": 1,
+      "note": 1,
+      "on": 127,
+      "off": 1
+    },
+    {
+      "control": "b.sync",
+      "channel": 1,
+      "note": 2,
+      "on": 127,
+      "off": 1
+    },
+    {
+      "control": "b.scratchMode",
+      "channel": 1,
+      "note": 7,
+      "on": 127,
+      "off": 1
+    },
+    {
+      "control": "mixer.b.pfl",
+      "channel": 1,
+      "note": 27,
+      "on": 127,
+      "off": 1
+    },
+    {
+      "control": "b.pad1",
+      "channel": 5,
+      "note": 20,
+      "on": 127,
+      "off": 1
+    },
+    {
+      "control": "b.pad2",
+      "channel": 5,
+      "note": 21,
+      "on": 127,
+      "off": 1
+    },
+    {
+      "control": "b.pad3",
+      "channel": 5,
+      "note": 22,
+      "on": 127,
+      "off": 1
+    },
+    {
+      "control": "b.pad4",
+      "channel": 5,
+      "note": 23,
+      "on": 127,
+      "off": 1
+    }
+  ]
+}
