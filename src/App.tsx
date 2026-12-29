@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { engine, type DeckId, type TrackSource } from './audio/AudioEngine';
 import { midi } from './midi/MidiManager';
 import { DeckView } from './components/DeckView';
@@ -11,14 +11,36 @@ import { outputs } from './audio/outputController';
 import { listOutputs } from './audio/outputs';
 import { Settings } from './components/Settings';
 import { BeatgridWaveform } from './components/BeatgridWaveform';
-import { useMidi } from './components/hooks';
+import { useRaf } from './components/hooks';
+import { TopBar, type SettingsTab } from './components/TopBar';
+import { TransportBar } from './components/TransportBar';
+import { engine as audio, DECKS } from './audio/AudioEngine';
+import { session } from './library/session';
+import { uiHooks } from './actions';
 
 export default function App() {
-  useMidi();
   const [items, setItems] = useState<LocalItem[]>([]);
   const [toast, setToast] = useState('');
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useState<SettingsTab | null>(null);
+  const openSettings = useCallback((tab: SettingsTab) => setSettings(tab), []);
   const [learn, setLearn] = useState(false);
+  const [full, setFull] = useState(false);
+  const toggleFull = useCallback(() => setFull((v) => !v), []);
+  uiHooks.toggleLibrary = toggleFull;
+
+  const toggleLearn = useCallback(() => { setFull(false); setLearn((v) => !v); }, []);
+
+  // zliczanie czasu gry do oznaczania "zagranych"
+  const clock = useRef(performance.now());
+  useRaf(() => {
+    const now = performance.now();
+    const dt = Math.min(1, (now - clock.current) / 1000);
+    clock.current = now;
+    for (const d of DECKS) {
+      const st = audio.decks[d];
+      session.tick(d, st.key, st.playing, st.duration, dt);
+    }
+  });
 
   const notify = useCallback((msg: string) => setToast(msg), []);
   const addItems = useCallback((add: LocalItem[]) => {
@@ -98,7 +120,7 @@ export default function App() {
   // Esc zamyka okna (pozostałe skróty obsługuje KeyboardManager)
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
-      if (e.code === 'Escape') { setLearn(false); setSettings(false); midi.learn(null); }
+      if (e.code === 'Escape') { setLearn(false); setSettings(null); midi.learn(null); }
     };
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
@@ -128,24 +150,21 @@ export default function App() {
   }, [learn]);
 
   return (
-    <div className={`grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_10rem_minmax(0,2.1fr)_minmax(0,1fr)] gap-2 p-2 ${learn ? 'learn' : ''}`}>
-      <header className="flex items-center gap-3">
-        <h1 className="text-lg font-black tracking-widest">DECK<span className="text-cyan-400">FORGE</span></h1>
-        <span className="text-xs text-zinc-500">{midi.devices.length ? `MIDI: ${midi.devices.join(', ')}` : 'MIDI: brak kontrolera'}</span>
-        {learn && <span className="text-xs text-amber-400">{midi.learning ? `Porusz kontrolką na kontrolerze → ${midi.learning}` : 'Kliknij kontrolkę w programie (Esc = koniec)'}</span>}
-        <button className={`btn ml-auto ${learn ? 'btn-on' : ''}`} onClick={() => setLearn((v) => !v)}>MIDI Learn</button>
-        <button className="btn" onClick={() => setSettings(true)}>⚙ Ustawienia</button>
-      </header>
-      <BeatgridWaveform />
-      <main className="grid min-h-0 grid-cols-[minmax(0,1fr)_22rem_minmax(0,1fr)] grid-rows-1 gap-2">
-        <DeckView deck="a" onDropFile={dropOnDeck} onDropSample={(slot, f) => void loadSample('a', slot, f)} />
-        <Mixer />
-        <DeckView deck="b" onDropFile={dropOnDeck} onDropSample={(slot, f) => void loadSample('b', slot, f)} />
-      </main>
-      <Browser items={items} addItems={addItems} dropFiles={dropFiles} load={load} notify={notify} />
+    <div className={`grid h-full grid-cols-[minmax(0,1fr)] gap-1.5 p-2 ${full ? 'grid-rows-[auto_auto_minmax(0,1fr)]' : 'grid-rows-[auto_minmax(4.5rem,7rem)_auto_minmax(0,1fr)]'} ${learn ? 'learn' : ''}`}>
+      <TopBar full={full} learn={learn} toggleFull={toggleFull} toggleLearn={toggleLearn} openSettings={openSettings} />
+      {!full && <BeatgridWaveform />}
+      {!full && (
+        <main className="grid min-h-0 grid-cols-[minmax(0,1fr)_22rem_minmax(0,1fr)] gap-2">
+          <DeckView deck="a" onDropFile={dropOnDeck} onDropSample={loadSample} />
+          <Mixer />
+          <DeckView deck="b" onDropFile={dropOnDeck} onDropSample={loadSample} />
+        </main>
+      )}
+      {full && <TransportBar />}
+      <Browser full={full} toggleFull={toggleFull} items={items} addItems={addItems} dropFiles={dropFiles} load={load} notify={notify} />
       <YtDlpUpdateBanner />
-      {settings && <Settings onClose={() => setSettings(false)} />}
-      {toast && <div role="alert" className="fixed right-4 bottom-4 z-30 max-w-md rounded-lg border border-red-500 bg-zinc-900 p-3 text-sm" onClick={() => setToast('')}>{toast}</div>}
+      {settings && <Settings initial={settings} onClose={() => setSettings(null)} />}
+      {toast && <div role="alert" className="fixed right-4 bottom-4 z-30 max-w-md rounded-xl border border-warn bg-elevated p-3 text-sm" onClick={() => setToast('')}>{toast}</div>}
     </div>
   );
 }

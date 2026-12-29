@@ -12,7 +12,7 @@ export function controlKind(control: string): ControlKind {
 
 type Handler = (e: ControlEvent) => void;
 const registry = new Map<string, Handler>();
-export const uiHooks = { load: (_d: DeckId) => {}, scroll: (_delta: number) => {} };
+export const uiHooks = { load: (_d: DeckId) => {}, scroll: (_delta: number) => {}, toggleLibrary: () => {} };
 
 const press = (fn: () => void): Handler => (e) => { if (e.pressed) fn(); };
 const scratchTimers: Partial<Record<DeckId, number>> = {};
@@ -88,7 +88,7 @@ for (const d of DECKS) {
 
   const ch = (name: string, h: Handler) => registry.set(`mixer.${d}.${name}`, h);
   for (const k of ['trim', 'high', 'mid', 'low', 'filter', 'fader'] as const) {
-    ch(k, (e) => engine.updateMix((m) => { m.channels[d][k] = e.value; }));
+    ch(k, (e) => engine.tweakMix((m) => { m.channels[d][k] = e.value; }));
   }
   ch('pfl', press(() => engine.updateMix((m) => { m.channels[d].pfl = !m.channels[d].pfl; })));
   for (const b of ['low', 'mid', 'high'] as EqBand[]) {
@@ -96,7 +96,7 @@ for (const d of DECKS) {
   }
 }
 for (const k of ['crossfader', 'master', 'cueMix', 'hpVol', 'resonance'] as const) {
-  registry.set(`mixer.${k}`, (e) => engine.updateMix((m) => { m[k] = e.value; }));
+  registry.set(`mixer.${k}`, (e) => engine.tweakMix((m) => { m[k] = e.value; }));
 }
 registry.set('mixer.shift', (e) => engine.setShift(e.pressed));
 registry.set('mixer.vinyl', press(() => {
@@ -106,6 +106,7 @@ registry.set('mixer.vinyl', press(() => {
 registry.set('mixer.cueMaster', press(() => engine.updateMix((m) => { m.cueMix = m.cueMix > 0 ? 0 : 1; })));
 registry.set('mixer.headSplit', press(() => engine.updateMix((m) => { m.split = !m.split; })));
 registry.set('library.scroll', (e) => uiHooks.scroll(e.delta));
+registry.set('view.library', press(() => uiHooks.toggleLibrary()));
 
 export function dispatch(control: string, e: Partial<ControlEvent>) {
   registry.get(control)?.({ value: 0, pressed: true, delta: 0, ...e });

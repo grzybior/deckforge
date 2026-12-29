@@ -8,6 +8,7 @@ import { YtDlpManager } from './YtDlpManager';
 import { Updater } from './Updater';
 import { AUDIO_RE, PlaylistStorage } from './PlaylistStorage';
 import { readJson, writeJson } from './jsonStore';
+import { migrateLegacyUserData } from './migrate';
 import type { KeyboardConfig, LocalFile, MidiMapping, OutputSettings, PlaylistFile, SearchSource, UpdateSettings } from '../shared/types';
 
 const DEV_URL = app.isPackaged ? undefined : process.env.VITE_DEV_SERVER_URL;
@@ -137,14 +138,14 @@ async function registerIpc() {
     const r = await dialog.showSaveDialog(win!, {
       title: 'Eksportuj playlistę',
       defaultPath: `${String(p.name).replace(/[<>:"/\\|?*]/g, '_')}.json`,
-      filters: [{ name: 'Playlista DeckForge', extensions: ['json'] }],
+      filters: [{ name: 'Playlista deckYT', extensions: ['json'] }],
     });
     if (r.canceled || !r.filePath) return null;
     await storage.exportTo(p, r.filePath);
     return r.filePath;
   });
   handle('playlists:import', async () => {
-    const r = await dialog.showOpenDialog(win!, { title: 'Wczytaj playlistę', properties: ['openFile'], filters: [{ name: 'Playlista DeckForge', extensions: ['json'] }] });
+    const r = await dialog.showOpenDialog(win!, { title: 'Wczytaj playlistę', properties: ['openFile'], filters: [{ name: 'Playlista deckYT', extensions: ['json'] }] });
     return r.canceled ? null : allow(await storage.importFrom(r.filePaths[0]));
   });
 
@@ -202,6 +203,7 @@ async function createWindow(onReady: () => void) {
     height: 900,
     minWidth: 1280,
     minHeight: 720,
+    title: 'deckYT',
     backgroundColor: '#09090b',
     autoHideMenuBar: true,
     webPreferences: {
@@ -219,8 +221,12 @@ async function createWindow(onReady: () => void) {
   await win.loadURL(DEV_URL ?? `${APP_ORIGIN}/index.html`);
 }
 
+app.setAppUserModelId('pl.deckyt.app');
+
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
+  // przed startem Chromium i przed utworzeniem PlaylistStorage / YtDlpManager
+  migrateLegacyUserData(app.getPath('userData'), ['DeckForge', 'deckforge'].map((n) => path.join(app.getPath('appData'), n)));
   app.on('second-instance', () => win?.focus());
   app.whenReady().then(async () => {
     registerProtocol();

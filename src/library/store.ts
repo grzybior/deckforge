@@ -112,6 +112,14 @@ class LibraryStore {
     this.emit();
   }
 
+  /** Zapisuje kolejność z widoku (tylko na życzenie użytkownika). */
+  reorder(tracks: TrackMetadata[]) {
+    if (!this.current || this.scanner?.running || tracks.length !== this.current.tracks.length) return;
+    this.current.tracks = [...tracks];
+    this.schedule(this.current);
+    this.emit();
+  }
+
   removeTrack(id: string) {
     if (!this.current) return;
     this.current.tracks = this.current.tracks.filter((t) => t.id !== id);

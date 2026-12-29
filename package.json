@@ -1,9 +1,9 @@
 {
-  "name": "deckforge",
-  "productName": "DeckForge",
-  "version": "1.1.1",
-  "description": "Two-deck DJ application for Windows",
-  "author": "DeckForge",
+  "name": "deckyt",
+  "productName": "deckYT",
+  "version": "1.2.0",
+  "description": "deckYT - dwudeckowa aplikacja DJ na Windows",
+  "author": "deckYT",
   "private": true,
   "main": "dist-electron/main.js",
   "scripts": {
@@ -16,8 +16,8 @@
     "dist": "node scripts/check-binaries.mjs && npm run build && electron-builder --win nsis --x64 --publish never"
   },
   "build": {
-    "appId": "pl.deckforge.app",
-    "productName": "DeckForge",
+    "appId": "pl.deckyt.app",
+    "productName": "deckYT",
     "directories": {
       "output": "release"
     },
@@ -46,13 +46,16 @@
     "win": {
       "target": [
         "nsis"
-      ]
+      ],
+      "icon": "public/assets/icon.ico",
+      "artifactName": "deckYT-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "artifactName": "DeckForge-Setup-${version}.exe",
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "shortcutName": "deckYT",
+      "guid": "917585d8-bba8-5d30-8026-f7b7c6d13acb"
     },
     "publish": [
       {
@@ -69,6 +72,8 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",

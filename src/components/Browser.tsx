@@ -1,4 +1,4 @@
-import { useEffect, useState, type DragEvent, type FormEvent } from 'react';
+import { memo, useEffect, useState, type DragEvent, type FormEvent } from 'react';
 import { engine, DECKS, type DeckId, type TrackSource } from '../audio/AudioEngine';
 import { compatible } from '../audio/KeyAnalyzer';
 import { readKey, saveKey } from '../audio/trackMeta';
@@ -8,7 +8,8 @@ import { newTrack } from '../library/track';
 import { uiHooks } from '../actions';
 import { KeyBadge } from './KeyBadge';
 import { PlaylistTable } from './PlaylistTable';
-import { fmtTime, useEngine } from './hooks';
+import { fmtTime, usePlaying, useSession } from './hooks';
+import { session } from '../library/session';
 import type { CacheInfo, LocalFile, SearchSource, YtResult } from '../../shared/types';
 
 export interface LocalItem { key: string; path: string; name: string; size: number }
@@ -19,6 +20,8 @@ export const localSource = async (i: LocalItem): Promise<TrackSource> => ({
 const localTrack = (i: LocalItem) => newTrack({ sourceType: 'local', pathOrUrl: i.path, title: i.name.replace(/\.[^.]+$/, ''), artist: 'Plik lokalny' });
 
 interface Props {
+  full: boolean;
+  toggleFull: () => void;
   items: LocalItem[];
   addItems: (i: LocalItem[]) => void;
   dropFiles: (files: File[]) => Promise<LocalItem[]>;
@@ -30,7 +33,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message.replace(/^Error 
 const isUrl = (s: string) => /^https?:\/\//i.test(s.trim());
 type Tab = 'local' | 'yt' | 'playlists';
 
-export function Browser({ items, addItems, dropFiles, load, notify }: Props) {
+export const Browser = memo(function Browser({ full, toggleFull, items, addItems, dropFiles, load, notify }: Props) {
   const [tab, setTab] = useState<Tab>('local');
   const [selected, setSelected] = useState(0);
   const [query, setQuery] = useState('');
@@ -40,7 +43,10 @@ export function Browser({ items, addItems, dropFiles, load, notify }: Props) {
   const [progress, setProgress] = useState<Record<string, number>>({});
   const [cache, setCache] = useState<CacheInfo>({ files: 0, bytes: 0 });
   const [analysing, setAnalysing] = useState('');
-  useEngine();
+  usePlaying();
+  useSession();
+  const played = (key: string) => session.playedTrackIds.has(key);
+  const playedMark = (key: string) => played(key) && <span className="text-xs text-ok">✓ Zagrany</span>;
 
   const refreshCache = () => window.dj.cacheInfo().then(setCache);
   useEffect(() => {
@@ -126,11 +132,11 @@ export function Browser({ items, addItems, dropFiles, load, notify }: Props) {
     });
   };
 
-  const row = (i: number, match: boolean) => `flex items-center gap-2 border-b border-zinc-900 px-2 py-1 ${match ? 'bg-emerald-950' : i === selected ? 'bg-zinc-800' : 'hover:bg-zinc-900'}`;
+  const row = (i: number, match: boolean) => `flex items-center gap-2 border-b border-zinc-900 px-2 py-1 ${match ? 'bg-ok/10' : i === selected ? 'bg-elevated' : i % 2 ? 'bg-white/[0.02] hover:bg-elevated' : 'hover:bg-elevated'}`;
   const loadButtons = (fn: (d: DeckId) => void) => (
     <>
-      <button className="btn !border-cyan-600" onClick={() => fn('a')}>Load A</button>
-      <button className="btn !border-fuchsia-600" onClick={() => fn('b')}>Load B</button>
+      <button className="btn !border-deck-a" onClick={() => fn('a')}>Load A</button>
+      <button className="btn !border-deck-b" onClick={() => fn('b')}>Load B</button>
     </>
   );
   const tabButton = (t: Tab, label: string) => (
@@ -138,8 +144,8 @@ export function Browser({ items, addItems, dropFiles, load, notify }: Props) {
   );
 
   return (
-    <section className="flex min-h-0 min-w-0 flex-col rounded-lg border border-zinc-800 bg-zinc-950 text-sm" onDragOver={(e) => e.preventDefault()} onDrop={drop}>
-      <div className="flex items-center gap-2 border-b border-zinc-800 p-1.5">
+    <section className="panel flex min-h-0 min-w-0 flex-col overflow-hidden text-sm" onDragOver={(e) => e.preventDefault()} onDrop={drop}>
+      <div className="flex items-center gap-2 border-b border-subtle p-1.5">
         {tabButton('local', 'Pliki lokalne')}
         {tabButton('yt', 'YouTube / YT Music')}
         {tabButton('playlists', 'Playlisty')}
@@ -152,7 +158,7 @@ export function Browser({ items, addItems, dropFiles, load, notify }: Props) {
         {tab === 'yt' && (
           <form onSubmit={search} className="flex flex-1 gap-2">
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Fraza, link do utworu lub playlisty (list=…)"
-              className="min-w-0 flex-1 rounded border border-zinc-700 bg-black px-2 py-1 select-text" />
+              className="min-w-0 flex-1 field px-2 py-1 select-text" />
             <select value={source} onChange={(e) => setSource(e.target.value as SearchSource)} className="btn">
               <option value="youtube">YouTube</option>
               <option value="ytmusic">YT Music</option>
@@ -162,15 +168,22 @@ export function Browser({ items, addItems, dropFiles, load, notify }: Props) {
           </form>
         )}
         <span className="ml-auto text-xs text-zinc-500">Cache: {cache.files} plik(ów), {(cache.bytes / 1048576).toFixed(0)} MB</span>
+        <button className="btn btn-on" title="Skrót: Tab" onClick={(e) => { e.currentTarget.blur(); toggleFull(); }}>{full ? '⤡ Pokaż decki' : '⤢ Powiększ playlistę'}</button>
         <button className="btn" onClick={() => window.dj.clearCache().then(setCache).then(() => setResults((r) => r.map((x) => ({ ...x, cached: false })))).catch((e) => notify(message(e)))}>Wyczyść cache</button>
       </div>
       {tab === 'playlists' ? <PlaylistTable load={load} notify={notify} /> : (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {tab === 'local' && !items.length && <p className="p-4 text-center text-zinc-500">Przeciągnij tu MP3 / WAV / FLAC / M4A albo użyj „Dodaj pliki”.</p>}
+          {tab === 'local' && !items.length && (
+            <div className="flex h-full min-h-0 flex-col items-center justify-center gap-2 p-2 text-zinc-500">
+              <img src="./assets/empty-rings.jpg" alt="" className="h-32 min-h-0 shrink rounded-full object-cover" />
+              <p>Przeciągnij tu MP3 / WAV / FLAC / M4A albo użyj „Dodaj pliki”.</p>
+            </div>
+          )}
           {tab === 'local' && items.map((it, i) => (
             <div key={it.key} className={row(i, matches(it.key))} onClick={() => setSelected(i)}>
               <KeyBadge value={readKey(it.key)} />
-              <span className="flex-1 truncate">{it.name}</span>
+              <span className={`flex-1 truncate ${played(it.key) ? 'opacity-50' : ''}`}>{it.name}</span>
+              {playedMark(it.key)}
               <span className="w-20 text-right text-xs text-zinc-500">{(it.size / 1048576).toFixed(1)} MB</span>
               <button className="btn" title="Dodaj do otwartej playlisty" onClick={() => void library.add([localTrack(it)])}>+ Playlista</button>
               {loadButtons((d) => void load(d, () => localSource(it)))}
@@ -180,8 +193,9 @@ export function Browser({ items, addItems, dropFiles, load, notify }: Props) {
             <div key={`${r.id}-${i}`} className={row(i, matches(`yt:${r.id}`))} onClick={() => setSelected(i)}>
               <KeyBadge value={readKey(`yt:${r.id}`)} />
               <img src={`https://i.ytimg.com/vi/${r.id}/default.jpg`} alt="" className="h-8 w-11 rounded object-cover" />
-              <span className="flex-1 truncate">{r.title} <span className="text-zinc-500">{r.uploader}</span></span>
-              {r.cached && <span className="text-xs text-emerald-400">w cache</span>}
+              <span className={`flex-1 truncate ${played(`yt:${r.id}`) ? 'opacity-50' : ''}`}>{r.title} <span className="text-zinc-500">{r.uploader}</span></span>
+              {playedMark(`yt:${r.id}`)}
+              {r.cached && <span className="text-xs text-ok">w cache</span>}
               <span className="w-12 text-right text-xs tabular-nums">{r.duration ? fmtTime(r.duration) : '—'}</span>
               <button className="btn" title="Dodaj do otwartej playlisty" onClick={() => void library.add([newTrack({ sourceType: 'youtube', pathOrUrl: `https://www.youtube.com/watch?v=${r.id}`, title: r.title, artist: r.uploader, duration: r.duration })])}>+ Playlista</button>
               {r.id in progress
@@ -193,4 +207,4 @@ export function Browser({ items, addItems, dropFiles, load, notify }: Props) {
       )}
     </section>
   );
-}
+});

@@ -46,7 +46,7 @@ export function sanitizeTrack(v: unknown): TrackMetadata | null {
 
 export function sanitizePlaylist(v: unknown): PlaylistFile {
   const p = v as PlaylistFile;
-  if (!p || p.version !== 1 || !ID_RE.test(p.id) || !Array.isArray(p.tracks)) throw new Error('To nie jest plik playlisty DeckForge.');
+  if (!p || p.version !== 1 || !ID_RE.test(p.id) || !Array.isArray(p.tracks)) throw new Error('To nie jest plik playlisty deckYT.');
   return {
     version: 1, id: p.id, name: str(p.name, 200) || 'Playlista',
     createdAt: num(p.createdAt) ?? Date.now(), updatedAt: num(p.updatedAt) ?? Date.now(),

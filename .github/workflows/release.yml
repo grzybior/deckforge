@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           v=$(node -p "require('./package.json').version")
-          gh release create "v$v" --target "$GITHUB_SHA" --title "DeckForge $v" --generate-notes \
+          gh release create "v$v" --target "$GITHUB_SHA" --title "deckYT $v" --generate-notes \
             release/*.exe release/*.exe.blockmap release/latest.yml

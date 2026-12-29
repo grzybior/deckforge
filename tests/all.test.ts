@@ -5,7 +5,7 @@ import { detectBpm, findDownbeat, waveform } from '../src/audio/analysis';
 import { analyzeKey, compatible, toTrackKey } from '../src/audio/KeyAnalyzer';
 import { parsePlaylistId, parseVideoId } from '../electron/ytdlp';
 import type { MidiMapping } from '../shared/types';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { classifyError } from '../electron/ytdlp';
@@ -14,6 +14,10 @@ import { PlaylistStorage } from '../electron/PlaylistStorage';
 import { ACTIONS, DEFAULT_BINDINGS, comboOf } from '../src/input/bindings';
 import { resolveOutputs } from '../src/audio/outputs';
 import { expandWave, newTrack, parseKey, withBpm } from '../src/library/track';
+import { migrateLegacyUserData, MARKER } from '../electron/migrate';
+import { jogTime } from '../src/components/jogTime';
+import { camelotRank, nextSort, sortTracks } from '../src/library/sort';
+import { PlayedTracker } from '../src/library/session';
 import { PlaylistScanner, applyAnalysis } from '../src/library/PlaylistScanner';
 
 const SR = 44100;
@@ -278,4 +282,57 @@ test('skaner: statusy, limit równoległości, błąd sieci nie zabija utworu', 
   assert.equal(tracks.get('brak')!.status, 'unavailable');
   assert.equal(tracks.get('siec')!.status, 'pending');
   assert.equal(tracks.get('prywatny')!.errorReason, 'Film prywatny');
+});
+
+// ---------- 1.2: sortowanie, sesja, jog, migracja ----------
+test('sortowanie: Camelot po kole, polskie znaki, braki na końcu, oryginał bez zmian', () => {
+  assert.ok(camelotRank('9A')! < camelotRank('10A')!);
+  assert.ok(camelotRank('1B')! < camelotRank('2A')!);
+  const t = (title: string, camelot: string | null) => ({ ...sample(), title, camelot });
+  const list = [t('Łódź', '10A'), t('Lato', null), t('Zima', '9A')];
+  const names = (column: 'title' | 'key', dir: 1 | -1) => sortTracks(list, { column, dir }, new Set()).map((x) => x.title);
+  assert.deepEqual(names('title', 1), ['Lato', 'Łódź', 'Zima']);
+  assert.deepEqual(names('key', 1), ['Zima', 'Łódź', 'Lato']);
+  assert.deepEqual(names('key', -1), ['Łódź', 'Zima', 'Lato']);
+  assert.equal(list[0].title, 'Łódź');
+  assert.equal(nextSort(nextSort(nextSort(null, 'bpm'), 'bpm'), 'bpm'), null);
+});
+
+test('zagrane dopiero po 15 s gry tego samego utworu', () => {
+  const s = new PlayedTracker();
+  for (let i = 0; i < 14; i++) s.tick('a', 'x', true, 200, 1);
+  s.tick('a', 'x', false, 200, 60);
+  assert.equal(s.playedTrackIds.has('x'), false);
+  s.tick('a', 'x', true, 200, 1);
+  assert.equal(s.playedTrackIds.has('x'), true);
+  s.clear();
+  assert.equal(s.playedTrackIds.size, 0);
+});
+
+test('licznik w jogu: format i ostrzeżenia', () => {
+  assert.deepEqual(jogTime(0, 222, false), { text: '-03:42', warning: 'none' });
+  assert.equal(jogTime(195, 222, false).warning, 'soon');
+  assert.equal(jogTime(210, 222, false).warning, 'urgent');
+  assert.equal(jogTime(62, 222, true).text, '01:02');
+  assert.equal(jogTime(0, 0, false).text, '--:--');
+});
+
+test('migracja danych: kopiuje raz, nie usuwa starych i nie nadpisuje nowych', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'mig-'));
+  const old = path.join(dir, 'DeckForge'), next = path.join(dir, 'deckYT');
+  await mkdir(path.join(old, 'playlists'), { recursive: true });
+  await mkdir(path.join(old, 'Local Storage'), { recursive: true });
+  await writeFile(path.join(old, 'playlists', 'a.json'), 'A');
+  await writeFile(path.join(old, 'Local Storage', 'LOCK'), '');
+  await writeFile(path.join(old, 'keyboard-bindings.json'), 'K');
+  assert.equal(migrateLegacyUserData(next, [old]), 'migrated');
+  assert.equal(await readFile(path.join(next, 'playlists', 'a.json'), 'utf8'), 'A');
+  assert.equal(await readFile(path.join(old, 'keyboard-bindings.json'), 'utf8'), 'K');
+  await stat(path.join(next, MARKER));
+  assert.equal(migrateLegacyUserData(next, [old]), 'skipped');
+  const used = path.join(dir, 'inne');
+  await mkdir(used, { recursive: true });
+  await writeFile(path.join(used, 'keyboard-bindings.json'), 'nowe');
+  assert.equal(migrateLegacyUserData(used, [old]), 'skipped');
+  await rm(dir, { recursive: true, force: true });
 });

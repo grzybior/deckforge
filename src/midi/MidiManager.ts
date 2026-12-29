@@ -1,5 +1,6 @@
 import { controlKind, dispatch, isControl } from '../actions';
 import { engine } from '../audio/AudioEngine';
+import { onFrame } from '../ui/frame';
 import type { MidiBinding, MidiMapping } from '../../shared/types';
 
 interface Msg { type: MidiBinding['type']; channel: number; number: number; value: number; pressed: boolean }
@@ -70,7 +71,10 @@ export class MidiManager {
   private msb = new Map<string, number>();
   private pickup = new Map<string, { last: number; applied: number | null }>();
   private lsb = new Map<string, number>();
-  private vuTimer = 0;
+  private stopVu?: () => void;
+  private vuAt = 0;
+  /** device -> "typ:kanał:numer" -> wiązanie; bez przeszukiwania list przy każdym komunikacie. */
+  private index = new Map<string, Map<string, MidiBinding>>();
   invertTempo = localStorage.getItem('invertTempo') === '1';
   onDevice: (mapping: MidiMapping) => void = () => {};
   version = 0;
@@ -95,7 +99,8 @@ export class MidiManager {
     }
     this.access.onstatechange = () => this.refresh(); // hot-plug USB
     this.unsubscribe = engine.subscribe(() => this.updateLeds());
-    this.vuTimer = window.setInterval(() => this.updateVu(), 50);
+    // diody VU ze wspólnej pętli klatek, ~20 razy na sekundę
+    this.stopVu = onFrame((t) => { if (t - this.vuAt >= 50) { this.vuAt = t; this.updateVu(); } });
     window.addEventListener('beforeunload', this.sayGoodbye);
     this.refresh();
   }
@@ -127,7 +132,7 @@ export class MidiManager {
   }
 
   stop() {
-    clearInterval(this.vuTimer);
+    this.stopVu?.();
     window.removeEventListener('beforeunload', this.sayGoodbye);
     this.sayGoodbye();
     this.access?.inputs.forEach((i) => (i.onmidimessage = null));
@@ -150,6 +155,21 @@ export class MidiManager {
     return [...own, ...preset];
   }
 
+  private lookup(device: string, m: Msg): MidiBinding | undefined {
+    let map = this.index.get(device);
+    if (!map) {
+      map = new Map();
+      for (const b of this.bindings(device)) {
+        for (const n of [b.number, b.lsb]) {
+          const key = `${b.type}:${b.channel}:${n}`;
+          if (n !== undefined && !map.has(key)) map.set(key, b);
+        }
+      }
+      this.index.set(device, map);
+    }
+    return map.get(`${m.type}:${m.channel}:${m.number}`);
+  }
+
   describe(device: string) {
     const preset = this.mappingFor(device);
     return `${preset ? preset.name : 'brak presetu'} · własne: ${this.user[device]?.bindings.length ?? 0}`;
@@ -161,6 +181,7 @@ export class MidiManager {
     const names = inputs.map((i) => i.name ?? i.id);
     const added = names.filter((n) => !this.devices.includes(n));
     this.devices = names;
+    this.index.clear();
     inputs.forEach((input) => {
       input.onmidimessage = (e) => e.data && this.onMessage(input.name ?? input.id, e.data);
     });
@@ -203,6 +224,7 @@ export class MidiManager {
 
   async clearUser() {
     this.user = {};
+    this.index.clear();
     await window.dj.midiSaveUser(this.user);
     this.emit();
   }
@@ -213,6 +235,7 @@ export class MidiManager {
       (x) => x.control !== b.control && !(x.type === b.type && x.channel === b.channel && x.number === b.number),
     );
     map.bindings.push(b);
+    this.index.clear();
     await window.dj.midiSaveUser(this.user);
   }
 
@@ -248,7 +271,7 @@ export class MidiManager {
       }
       return;
     }
-    const b = this.bindings(device).find((x) => x.type === m.type && x.channel === m.channel && (x.number === m.number || x.lsb === m.number));
+    const b = this.lookup(device, m);
     if (!b) return;
     if (b.lsb !== undefined) {
       // 14 bitów: składamy MSB i LSB

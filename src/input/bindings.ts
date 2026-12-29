@@ -19,6 +19,7 @@ export const ACTIONS: ActionDef[] = [
   { id: 'mixer.right', label: 'Crossfader w prawo', group: 'Mikser', repeat: true },
   { id: 'library.up', label: 'Lista w górę', group: 'Mikser', repeat: true },
   { id: 'library.down', label: 'Lista w dół', group: 'Mikser', repeat: true },
+  { id: 'view.library', label: 'Powiększ playlistę / pokaż decki', group: 'Mikser' },
 ];
 
 const deck = (p: string, keys: string[]) =>
@@ -32,7 +33,7 @@ export const DEFAULT_BINDINGS: Record<string, string> = {
   ...deck('b', ['Slash', 'Period', 'Comma', 'KeyY', 'KeyU', 'KeyI', 'KeyK', 'KeyO', 'KeyL', 'KeyP', 'Semicolon',
     'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Shift+Digit7', 'Shift+Digit8', 'Shift+Digit9', 'Shift+Digit0',
     'KeyM', 'KeyN', 'Shift+KeyN', 'KeyJ', 'KeyH']),
-  'mixer.left': 'ArrowLeft', 'mixer.right': 'ArrowRight', 'library.up': 'ArrowUp', 'library.down': 'ArrowDown',
+  'mixer.left': 'ArrowLeft', 'mixer.right': 'ArrowRight', 'library.up': 'ArrowUp', 'library.down': 'ArrowDown', 'view.library': 'Tab',
 };
 
 const MODIFIER_CODES = /^(Control|Shift|Alt|Meta)(Left|Right)$/;

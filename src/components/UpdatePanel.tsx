@@ -26,7 +26,7 @@ export function UpdatePanel() {
   return (
     <div className="space-y-4">
       <section className="space-y-2">
-        <h3 className="font-bold">Aplikacja <span className="font-normal text-zinc-400">v{version}</span></h3>
+        <h3 className="flex items-center gap-2 font-bold"><img src="./assets/deckyt-logo.png" alt="" className="h-8 w-8" />O aplikacji: deckYT <span className="font-mono font-normal text-zinc-400">v{version}</span></h3>
         <div className="flex flex-wrap gap-2">
           <button className="btn" onClick={() => void window.dj.checkForUpdates()}>Sprawdź aktualizacje</button>
           {app.phase === 'available' && <button className="btn btn-on" onClick={() => void window.dj.downloadUpdate()}>Pobierz aktualizację</button>}
@@ -36,7 +36,7 @@ export function UpdatePanel() {
         {app.phase === 'downloading' && <ProgressBar value={app.progress} />}
         <label className="block text-xs">Własny serwer aktualizacji (puste = GitHub Releases)
           <span className="mt-1 flex gap-2">
-            <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://192.168.1.10:8080/" className="min-w-0 flex-1 rounded border border-zinc-700 bg-black p-1.5 select-text" />
+            <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://192.168.1.10:8080/" className="min-w-0 flex-1 field p-1.5 select-text" />
             <button className="btn" onClick={() => save({ genericUrl: url })}>Zapisz</button>
           </span>
         </label>
@@ -51,7 +51,7 @@ export function UpdatePanel() {
           Auto-aktualizacja yt-dlp przy starcie
         </label>
       </section>
-      {error && <p className="text-xs text-red-400">{error}</p>}
+      {error && <p className="text-xs text-warn">{error}</p>}
     </div>
   );
 }

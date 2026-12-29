@@ -31,7 +31,7 @@ export function KeyboardSettingsPanel() {
         </label>
       </div>
       {conflict && (
-        <div role="alert" className="flex items-center gap-2 rounded border border-amber-500 p-2 text-xs">
+        <div role="alert" className="flex items-center gap-2 rounded border border-deck-b p-2 text-xs">
           <span>Klawisz <b>{comboLabel(conflict.combo)}</b> jest już użyty: {conflict.other.group} – {conflict.other.label}.</span>
           <button className="btn ml-auto" onClick={() => { keyboard.assign(conflict.action, conflict.combo); setConflict(null); }}>Przenieś</button>
           <button className="btn" onClick={() => setConflict(null)}>Anuluj</button>

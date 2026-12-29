@@ -19,7 +19,7 @@ export function AudioRoutingPanel() {
   const label = (id: string) => devices.find((d) => d.deviceId === id)?.label ?? '';
   const choose = (patch: Partial<OutputSettings>) => void outputs.choose({ ...outputs.wanted, ...patch });
   const options = devices.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label}</option>);
-  const select = 'min-w-0 flex-1 rounded border border-zinc-700 bg-black p-1.5';
+  const select = 'min-w-0 flex-1 field p-1.5';
   const status = engine.routing.cue === 'off' ? 'Odsłuch wyłączony'
     : `Odsłuch: ${engine.routing.cue === 'multichannel' ? 'ta sama karta' : 'osobna karta'}, kanały ${engine.routing.cueChannels}`;
 

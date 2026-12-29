@@ -1,5 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { engine } from '../audio/AudioEngine';
+import { engine, DECKS } from '../audio/AudioEngine';
+import { onFrame } from '../ui/frame';
+import { session } from '../library/session';
 import { midi } from '../midi/MidiManager';
 import { library } from '../library/store';
 import { keyboard } from '../input/KeyboardManager';
@@ -9,15 +11,16 @@ export const useLibrary = () => useSyncExternalStore(library.subscribe, library.
 export const useKeyboard = () => useSyncExternalStore(keyboard.subscribe, keyboard.getVersion);
 export const useMidi = () => useSyncExternalStore(midi.subscribe, midi.getVersion);
 
+/** Zadanie we wspólnej pętli klatek. */
 export function useRaf(fn: () => void) {
   const ref = useRef(fn);
   ref.current = fn;
-  useEffect(() => {
-    let id = 0;
-    const loop = () => { ref.current(); id = requestAnimationFrame(loop); };
-    id = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(id);
-  }, []);
+  useEffect(() => onFrame(() => ref.current()), []);
 }
+
+export const useSession = () => useSyncExternalStore(session.subscribe, session.getVersion);
+/** Przerysowanie tylko, gdy zmienia się to, co gra (podświetlanie pasujących tonacji). */
+export const usePlaying = () => useSyncExternalStore(engine.subscribe, () =>
+  DECKS.map((d) => (engine.decks[d].playing ? `${engine.decks[d].key}:${engine.decks[d].musicalKey?.camelot}` : '')).join('|'));
 
 export const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

@@ -1,4 +1,4 @@
-# DeckForge – 2-deckowa aplikacja DJ na Windows
+# deckYT – 2-deckowa aplikacja DJ na Windows
 
 Electron + React + TypeScript + Tailwind, Web Audio (AudioWorklet), yt-dlp, Web MIDI.
 
@@ -73,7 +73,7 @@ też mapowanie Numark Party Mix (z tego samego źródła).
 - **Tonacja:** plakietka Camelot na decku i na liście. „Analizuj tonacje” liczy ją dla plików lokalnych; utwory z YouTube dostają ją po załadowaniu. Zielony wiersz pasuje do utworu, który właśnie gra.
 - **KEY LOCK** (G / H): zmiana tempa nie zmienia tonacji. Przy dużych zmianach słychać artefakty.
 - **Playlisty** (zakładka „Playlisty”): pliki lokalne i YouTube, także z linku `list=…` (do 500 utworów, bez prywatnych).
-  Zapis automatyczny w `%APPDATA%\DeckForge\playlists\`, eksport i import `.json` przyciskami.
+  Zapis automatyczny w `%APPDATA%\deckYT\playlists\`, eksport i import `.json` przyciskami.
 - **Skanuj playlistę:** sprawdza dostępność, liczy czas, przebieg, BPM, siatkę i tonację (2 utwory naraz).
   Utwory z YouTube są przy tym pobierane do cache. 🟢 gotowy, 🟡 do analizy lub błąd sieci, 🔴 niedostępny („Podmień”).
   Przy limicie YouTube skaner przestaje odpytywać; wróć do niego później.
@@ -84,7 +84,23 @@ też mapowanie Numark Party Mix (z tego samego źródła).
 ## MIDI Learn
 
 „MIDI Learn” → kliknij kontrolkę na ekranie → porusz elementem na kontrolerze. Zapis:
-`%APPDATA%\DeckForge\midi-mappings.json`. Własne przypisania mają pierwszeństwo przed presetem. Esc kończy.
+`%APPDATA%\deckYT\midi-mappings.json`. Własne przypisania mają pierwszeństwo przed presetem. Esc kończy.
+
+## Sesja, sortowanie, jog
+- Utwór dostaje **✓ Zagrany** po 15 s grania (krótkie: po połowie). Także odsłuch w słuchawkach się liczy.
+  „Wyczyść historię sesji” zeruje listę; po zamknięciu programu znika sama.
+- Kliknij nagłówek kolumny: rosnąco, malejąco, kolejność playlisty. „Zapisz tę kolejność” zapisuje ją w pliku.
+- W środku joga: czas do końca (klik przełącza na upływający). Poniżej 30 s czerwony, poniżej 15 s pulsuje.
+
+## Grafiki (`public/assets/`)
+Podmień plik pod tą samą nazwą i zbuduj ponownie: `icon.ico` (instalator i skróty, rozmiary 16–256),
+`deckyt-logo.png` (128×128), `jog-platter.png` (480×480, przezroczyste rogi), `app-bg.jpg` (tło),
+`empty-rings.jpg` (pusta lista). Kolory i czcionki: `@theme` w `src/index.css` (Tailwind 4, bez `tailwind.config.js`).
+
+## Przejście z DeckForge
+Przy pierwszym starcie deckYT kopiuje `%APPDATA%\DeckForge` (playlisty, hot cue, BPM, skróty, mapowania, cache)
+do `%APPDATA%\deckYT` i nie kasuje oryginału. Stary folder możesz usunąć, gdy sprawdzisz, że playlisty i hot cue
+są na miejscu, a w `%APPDATA%\deckYT` leży plik `.migrated-from-legacy`.
 
 ## Skróty klawiaturowe
 Zmienisz je w „Ustawienia → Klawiatura” (kliknij pole, naciśnij klawisz). Zapis: `keyboard-bindings.json`.
@@ -98,12 +114,14 @@ Zmienisz je w „Ustawienia → Klawiatura” (kliknij pole, naciśnij klawisz).
 | Tap / Loop 4 / wyjście z pętli | V / B / Shift+B | M / N / Shift+N |
 | Słuchawki / Key Lock | F / G | J / H |
 
+**Tab**: powiększ playlistę / pokaż decki.
+
 Strzałki: lewo/prawo crossfader, góra/dół lista.
 
 ## Master na głośnikach laptopa, odsłuch w Starlight
 1. Podłącz Starlight, słuchawki w gniazdo HEADPHONE.
 2. Windows → Dźwięk: urządzeniem domyślnym ustaw głośniki laptopa.
-3. DeckForge → Ustawienia → Audio / Wyjścia: Master = głośniki laptopa, Słuchawki = Starlight, kanały „3/4”.
+3. deckYT → Ustawienia → Audio / Wyjścia: Master = głośniki laptopa, Słuchawki = Starlight, kanały „3/4”.
 4. „Testuj” przy obu (Master: 1 sygnał, słuchawki: 2) i włącz CUE na decku.
 
 Dwie karty mają osobne zegary, więc słuchawki mogą być minimalnie opóźnione względem głośników.
@@ -111,7 +129,7 @@ Gdy to przeszkadza, użyj Starlight jako Master i słuchawek jednocześnie.
 Po odłączeniu urządzenia Master wraca na domyślne, a odsłuch się wyłącza.
 
 ## Aktualizacje
-Aplikacja i yt-dlp: zob. [UPDATES.md](UPDATES.md). Dane użytkownika (`%APPDATA%\DeckForge`) zostają po aktualizacji.
+Aplikacja i yt-dlp: zob. [UPDATES.md](UPDATES.md). Dane użytkownika (`%APPDATA%\deckYT`) zostają po aktualizacji.
 
 ## Architektura
 
@@ -133,7 +151,7 @@ deckforge/
 
 **Przepływ:**
 - YouTube: UI → `window.dj.ytDownload(url)` → IPC → main uruchamia yt-dlp → plik `.m4a/.webm` w
-  `%APPDATA%\DeckForge\audio-cache` → `ytRead(id)` zwraca ArrayBuffer → `decodeAudioData` → worklet. Postęp: `yt:progress`.
+  `%APPDATA%\deckYT\audio-cache` → `ytRead(id)` zwraca ArrayBuffer → `decodeAudioData` → worklet. Postęp: `yt:progress`.
 - MIDI: Web MIDI w rendererze → MidiManager → `dispatch()` → AudioEngine. Main tylko przechowuje JSON.
 - Sygnał: Worklet → Trim → EQ (izolator LR4 250 Hz / 4 kHz, środek 1 kHz, pełne Kill) → HPF/LPF → FX → [PFL → słuchawki] →
   Fader → Crossfader → Master → limiter → Analyser → wyjście.

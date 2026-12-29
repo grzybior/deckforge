@@ -309,8 +309,12 @@ export class AudioEngine {
   }
 
   // ---------- mikser ----------
+  private targets = new WeakMap<AudioParam, number>();
+  /** Płynna zmiana (stała czasowa 15 ms). Powtórzona wartość nie dokłada automatyzacji na wątku audio. */
   private set(p: AudioParam, v: number) {
-    p.setTargetAtTime(v, this.ctx.currentTime, 0.008);
+    if (this.targets.get(p) === v) return;
+    this.targets.set(p, v);
+    p.setTargetAtTime(v, this.ctx.currentTime, 0.015);
   }
 
   private applyMix() {
@@ -343,9 +347,15 @@ export class AudioEngine {
     this.set(this.hp.gain, m.hpVol ** 2 * 1.5);
   }
 
-  updateMix(fn: (m: MixState) => void) {
+  /** Ciągły ruch (gałka, fader): tylko dźwięk. Widok odczytuje wartość w pętli klatek, React się nie przerysowuje. */
+  tweakMix(fn: (m: MixState) => void) {
     fn(this.mix);
     this.applyMix();
+  }
+
+  /** Zmiana dyskretna (przycisk): dźwięk + powiadomienie UI i diod. */
+  updateMix(fn: (m: MixState) => void) {
+    this.tweakMix(fn);
     this.emit();
   }
 
@@ -490,10 +500,13 @@ export class AudioEngine {
 
   setPitch(id: DeckId, pitch: number) {
     this.rebase(id);
-    this.decks[id].pitch = clamp(pitch, -1, 1);
-    this.decks[id].synced = false;
+    const st = this.decks[id];
+    const wasSynced = st.synced;
+    st.pitch = clamp(pitch, -1, 1);
+    st.synced = false;
     this.sendRate(id);
-    this.emit();
+    this.strips?.[id].fx.apply(st.fx, this.currentBpm(id)); // echo w tempie
+    if (wasSynced) this.emit();
   }
 
   cyclePitchRange(id: DeckId) {
@@ -683,7 +696,7 @@ export class AudioEngine {
   }
   setFxAmount(id: DeckId, v: number) {
     this.decks[id].fx.amount = clamp(v);
-    this.emit();
+    this.strips?.[id].fx.apply(this.decks[id].fx, this.currentBpm(id));
   }
 
   // ---------- key lock i siatka ----------

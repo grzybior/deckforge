@@ -27,6 +27,7 @@ export function runAction(id: string, pressed: boolean, step: number) {
   if (group === 'mixer') {
     return pressed ? dispatch('mixer.crossfader', { value: clamp(engine.mix.crossfader + (name === 'left' ? -step : step)) }) : undefined;
   }
+  if (group === 'view') return dispatch(id, { pressed });
   if (group === 'library') return pressed ? dispatch('library.scroll', { delta: name === 'up' ? -1 : 1 }) : undefined;
   dispatch(name === 'pfl' ? `mixer.${group}.pfl` : id, { pressed });
 }
@@ -52,7 +53,11 @@ export class KeyboardManager {
   async load() {
     const saved = await window.dj.loadKeyboard();
     if (saved?.version === 1) {
-      this.config = { version: 1, step: saved.step || 0.05, bindings: saved.bindings ?? {} };
+      const bindings = { ...(saved.bindings ?? {}) };
+      // skrót dodany w 1.2.0: dopisz do wcześniej zapisanej konfiguracji, jeśli Tab jest wolny
+      const used = Object.values(bindings);
+      if (used.length && !bindings['view.library'] && !used.includes('Tab')) bindings['view.library'] = 'Tab';
+      this.config = { version: 1, step: saved.step || 0.05, bindings };
       this.emit();
     }
   }
