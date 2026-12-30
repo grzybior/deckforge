@@ -3,6 +3,7 @@ import { toMono, type TrackKey } from './KeyAnalyzer';
 import { BUILTIN_SAMPLES, makeSample } from './sampler';
 import { saveGrid, saveKey, readGrid } from './trackMeta';
 import { DEFAULT_OUTPUT } from './outputs';
+import { MAX_BEATS, MIN_BEATS, loopStart, wrapPosition } from './loops';
 import { compressWave, keyLabel, toHotCues } from '../library/track';
 import type { OutputSettings, SavedLoop, TrackMetadata } from '../../shared/types';
 import { FxUnit, FX_VARIANTS, ROLL_BEATS, initialFx, type FxState } from './effects';
@@ -112,7 +113,18 @@ class Deck {
   taps: number[] = [];
 }
 
+/** Load Lock: grający deck odrzuca nowy utwór. */
+export class DeckLocked extends Error {
+  constructor(readonly deck: DeckId) {
+    super(`Deck ${deck.toUpperCase()} gra – zatrzymaj utwór lub wyłącz Load Lock, aby załadować kolejny`);
+  }
+}
+
 export class AudioEngine {
+  loadLock = true;
+  isLocked(id: DeckId) {
+    return this.loadLock && this.decks[id].playing;
+  }
   readonly ctx = new AudioContext({ latencyHint: 'interactive' });
   readonly decks: Record<DeckId, DeckState> = { a: initialDeck(), b: initialDeck() };
   readonly mix: MixState = { channels: { a: initialChannel(), b: initialChannel() }, crossfader: 0.5, resonance: 0.25, curve: 'smooth', master: 0.8, cueMix: 0, hpVol: 0.8, split: false };
@@ -372,19 +384,22 @@ export class AudioEngine {
   async load(id: DeckId, src: TrackSource) {
     await this.init();
     const st = this.decks[id], d = this.d[id];
-    if (st.playing) throw new Error(`Deck ${id.toUpperCase()} gra - zatrzymaj go przed załadowaniem.`);
+    if (this.isLocked(id)) throw new DeckLocked(id);
     const token = ++d.loadToken;
     st.loading = true;
     this.emit();
     try {
       const buf = await this.ctx.decodeAudioData(src.data);
       if (token !== d.loadToken) return;
-      if (st.playing) throw new Error('Deck został uruchomiony - anulowano ładowanie.');
+      if (this.isLocked(id)) throw new DeckLocked(id); // uruchomiony w trakcie dekodowania
       const channels = Array.from({ length: Math.min(2, buf.numberOfChannels) }, (_, c) => buf.getChannelData(c).slice());
       const mono = toMono(buf);
 
       const meta = src.meta;
       const hotCues = meta && (meta.analysed || meta.hotCues.some((c) => c !== null)) ? meta.hotCues : this.readCues(src.key);
+      // bez Load Lock: stary utwór grał do tej chwili, nowy czeka zatrzymany
+      if (st.playing) this.setPlaying(id, false);
+      d.cueHeld = false;
       Object.assign(st, initialDeck(), {
         title: src.title, artist: src.artist, key: src.key, loading: false, loaded: true,
         duration: buf.duration, hotCues,
@@ -446,7 +461,7 @@ export class AudioEngine {
     if (!st.loaded) return 0;
     let p = d.pos;
     if (st.playing && !d.scratching) p += Math.max(0, this.ctx.currentTime - d.posTime) * this.effectiveRate(id);
-    if (st.loop && d.pos < st.loop.end && p >= st.loop.end) p = st.loop.start + (p - st.loop.end);
+    if (st.loop && d.pos < st.loop.end) p = wrapPosition(p, st.loop.start, st.loop.end);
     return clamp(p, 0, st.duration);
   }
 
@@ -631,6 +646,7 @@ export class AudioEngine {
   private setLoop(id: DeckId, loop: Loop | null, wrap = false) {
     this.rebase(id);
     this.decks[id].loop = loop;
+    if (loop && wrap) this.d[id].pos = wrapPosition(this.d[id].pos, loop.start, loop.end);
     this.d[id].node.port.postMessage({ type: 'loop', loop, wrap });
     this.emit();
   }
@@ -641,13 +657,22 @@ export class AudioEngine {
     if (st.loop?.beats === beats) return this.exitLoop(id);
     if (!st.bpm) return this.onError('Brak BPM - użyj TAP albo Loop In/Out.');
     const beat = 60 / st.bpm;
-    let start = st.loop?.start;
-    if (start === undefined) {
-      const pos = this.position(id);
-      start = st.beatOffset + Math.floor((pos - st.beatOffset) / beat) * beat;
-      if (start < 0) start = 0;
-    }
+    // st.bpm to tempo utworu (z ręcznymi poprawkami); pitch skraca pętlę sam, bo zmienia prędkość
+    const start = st.loop?.start ?? loopStart(this.position(id), st.beatOffset, st.bpm, beats);
     this.setLoop(id, { start, end: Math.min(st.duration, start + beats * beat), beats }, true);
+  }
+
+  /** ÷2 / x2 aktywnej pętli (od 1/8 do 16 beatów). Bez pętli nic nie robi. */
+  scaleLoop(id: DeckId, factor: 0.5 | 2) {
+    const st = this.decks[id], loop = st.loop;
+    if (!loop) return;
+    const beat = st.bpm ? 60 / st.bpm : null;
+    const beats = loop.beats === null ? null : loop.beats * factor;
+    if (beats !== null && (beats < MIN_BEATS || beats > MAX_BEATS)) return;
+    const length = beats !== null && beat ? beats * beat : (loop.end - loop.start) * factor;
+    const min = beat ? beat * MIN_BEATS : 0.05;
+    if (length < min - 1e-6) return;
+    this.setLoop(id, { start: loop.start, end: Math.min(st.duration, loop.start + length), beats }, true);
   }
 
   loopIn(id: DeckId) {

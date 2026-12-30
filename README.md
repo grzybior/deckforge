@@ -86,6 +86,13 @@ też mapowanie Numark Party Mix (z tego samego źródła).
 „MIDI Learn” → kliknij kontrolkę na ekranie → porusz elementem na kontrolerze. Zapis:
 `%APPDATA%\deckYT\midi-mappings.json`. Własne przypisania mają pierwszeństwo przed presetem. Esc kończy.
 
+## Load Lock, małe pętle, ładowanie z klawiatury
+- **Load Lock** (pasek górny, domyślnie włączony): grający deck nie przyjmie nowego utworu. Po wyłączeniu
+  nowy utwór zastępuje grający i czeka zatrzymany.
+- **Pętle:** 1/4 … 16, a ÷2 / x2 zmienia aktywną (najkrótsza 1/8). Starlight w trybie LOOP: pady 1/2, 1, 2, 4;
+  z SHIFT 1/4, 1/8, 8, 16 (SHIFT+pad nie był sprawdzony na sprzęcie).
+- **Ctrl + ← / →** ładuje zaznaczony utwór na Deck A / B, **↑ / ↓** przesuwa zaznaczenie.
+
 ## Sesja, sortowanie, jog
 - Utwór dostaje **✓ Zagrany** po 15 s grania (krótkie: po połowie). Także odsłuch w słuchawkach się liczy.
   „Wyczyść historię sesji” zeruje listę; po zamknięciu programu znika sama.

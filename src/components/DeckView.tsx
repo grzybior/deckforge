@@ -1,5 +1,6 @@
 import { memo, useRef, useState, type DragEvent } from 'react';
 import { JogWheel } from './JogWheel';
+import { LOOP_SIZES, loopId, loopLabel } from '../audio/loops';
 import { CUE_COLORS } from './BeatgridWaveform';
 import { engine, type DeckId } from '../audio/AudioEngine';
 import { dispatch } from '../actions';
@@ -35,7 +36,7 @@ export const DeckView = memo(function DeckView({ deck, onDropFile, onDropSample 
   };
 
   return (
-    <section onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}
+    <section data-deck={deck} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}
       className={`panel deck-${deck} flex min-h-0 min-w-0 flex-col gap-1 p-1.5 ${over ? '!border-(--accent)' : ''}`}>
       <header className="flex items-center gap-3">
         <span className={`text-2xl font-black text-(--accent)`}>{deck.toUpperCase()}</span>
@@ -101,7 +102,9 @@ export const DeckView = memo(function DeckView({ deck, onDropFile, onDropSample 
       </div>
       <div className="flex gap-1">
         <span className="self-center text-[0.65rem] text-zinc-500">LOOP</span>
-        {[1, 2, 4, 8, 16].map((n) => <Btn key={n} control={`${deck}.loop${n}`} active={st.loop?.beats === n} className="pad flex-1">{n}</Btn>)}
+        <Btn control={`${deck}.loopHalve`} className="!px-1">÷2</Btn>
+        {LOOP_SIZES.map((n) => <Btn key={n} control={`${deck}.${loopId(n)}`} active={st.loop?.beats === n} className="pad min-w-0 flex-1 !px-0">{loopLabel(n)}</Btn>)}
+        <Btn control={`${deck}.loopDouble`} className="!px-1">x2</Btn>
         <Btn control={`${deck}.loopIn`} active={st.loopIn !== null}>IN</Btn>
         <Btn control={`${deck}.loopOut`} active={!!st.loop && st.loop.beats === null}>OUT</Btn>
         <Btn control={`${deck}.loopExit`}>EXIT</Btn>

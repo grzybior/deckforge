@@ -1,5 +1,6 @@
 // Jedno miejsce, przez które UI, klawiatura i MIDI sterują silnikiem.
 import { engine, DECKS, type DeckId, type EqBand } from './audio/AudioEngine';
+import { LOOP_SIZES, PAD_LOOPS, PAD_LOOPS_SHIFT, loopId } from './audio/loops';
 
 export type ControlKind = 'button' | 'absolute' | 'relative';
 export interface ControlEvent { value: number; pressed: boolean; delta: number; ticksPerRev?: number }
@@ -74,13 +75,20 @@ for (const d of DECKS) {
     add(`hotcueClear${i + 1}`, press(() => engine.hotCue(d, i, true)));
     add(`hotcue${i + 1}`, press(() => engine.hotCue(d, i)));
     add(`pad${i + 1}`, press(() => {
-      if (engine.decks[d].padMode === 'loop') engine.autoLoop(d, [1, 2, 4, 8][i]);
+      if (engine.decks[d].padMode === 'loop') engine.autoLoop(d, PAD_LOOPS[i]);
       else engine.hotCue(d, i);
     }));
   }
   add('padModeHotcue', press(() => engine.patchDeck(d, { padMode: 'hotcue' })));
   add('padModeLoop', press(() => engine.patchDeck(d, { padMode: 'loop' })));
-  for (const n of [1, 2, 4, 8, 16]) add(`loop${n}`, press(() => engine.autoLoop(d, n)));
+  for (const n of LOOP_SIZES) add(loopId(n), press(() => engine.autoLoop(d, n)));
+  add('loopHalve', press(() => engine.scaleLoop(d, 0.5)));
+  add('loopDouble', press(() => engine.scaleLoop(d, 2)));
+  // pady Loop kontrolera: 1/2 1 2 4, z SHIFT 1/4 1/8 8 16
+  for (let i = 0; i < 4; i++) {
+    add(`loopPad${i + 1}`, press(() => engine.autoLoop(d, (engine.shift ? PAD_LOOPS_SHIFT : PAD_LOOPS)[i])));
+    add(`loopPadShift${i + 1}`, press(() => engine.autoLoop(d, PAD_LOOPS_SHIFT[i])));
+  }
   add('loopIn', press(() => engine.loopIn(d)));
   add('loopOut', press(() => engine.loopOut(d)));
   add('loopExit', press(() => engine.exitLoop(d)));

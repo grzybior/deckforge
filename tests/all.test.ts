@@ -18,6 +18,8 @@ import { migrateLegacyUserData, MARKER } from '../electron/migrate';
 import { jogTime } from '../src/components/jogTime';
 import { camelotRank, nextSort, sortTracks } from '../src/library/sort';
 import { PlayedTracker } from '../src/library/session';
+import { LOOP_SIZES, loopId, loopStart, wrapPosition } from '../src/audio/loops';
+import { readFileSync } from 'node:fs';
 import { PlaylistScanner, applyAnalysis } from '../src/library/PlaylistScanner';
 
 const SR = 44100;
@@ -335,4 +337,36 @@ test('migracja danych: kopiuje raz, nie usuwa starych i nie nadpisuje nowych', a
   await writeFile(path.join(used, 'keyboard-bindings.json'), 'nowe');
   assert.equal(migrateLegacyUserData(used, [old]), 'skipped');
   await rm(dir, { recursive: true, force: true });
+});
+
+// ---------- 1.3: małe pętle i skróty ładowania ----------
+test('granice małych pętli i identyfikatory', () => {
+  assert.equal(loopStart(1.3, 0, 120, 0.25), 1.25);
+  assert.equal(loopStart(1.3, 0, 120, 4), 1);
+  assert.ok(Math.abs(wrapPosition(2.3, 1, 1.5) - 1.3) < 1e-9);
+  assert.deepEqual(LOOP_SIZES.slice(0, 3).map(loopId), ['loop1_4', 'loop1_2', 'loop1']);
+  assert.equal(DEFAULT_BINDINGS['library.loadA'], 'Ctrl+ArrowLeft');
+  assert.equal(DEFAULT_BINDINGS['library.loadB'], 'Ctrl+ArrowRight');
+});
+
+test('worklet: zawijanie krótkiej pętli nie robi trzasku', () => {
+  let Processor: any;
+  const code = readFileSync('public/deck-processor.js', 'utf8');
+  new Function('AudioWorkletProcessor', 'registerProcessor', 'sampleRate', 'currentFrame', code)(
+    class { port = { postMessage() {}, onmessage: null }; }, (_n: string, c: unknown) => { Processor = c; }, 48000, 0);
+  const p = new Processor();
+  // sinus 100 Hz: koniec pętli celowo w innej fazie niż początek (skok bez wygładzenia ~1.0)
+  const data = Float32Array.from({ length: 48000 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 100 * i) / 48000));
+  p.onMessage({ type: 'load', channels: [data] });
+  p.onMessage({ type: 'loop', loop: { start: 0.1025, end: 0.1575 } });
+  p.onMessage({ type: 'play' });
+  let previous = 0, biggest = 0, maxPos = 0;
+  for (let block = 0; block < 300; block++) {
+    const out = [[new Float32Array(128), new Float32Array(128)]];
+    p.process([], out);
+    for (const v of out[0][0]) { biggest = Math.max(biggest, Math.abs(v - previous)); previous = v; }
+    maxPos = Math.max(maxPos, p.pos);
+  }
+  assert.ok(maxPos <= 0.1575 * 48000 + 1);
+  assert.ok(biggest < 0.03, String(biggest));
 });

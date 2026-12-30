@@ -1,6 +1,7 @@
 // AudioWorklet decka: zmienna (także ujemna) prędkość, pętle, roll ze slipem, scratch i Key Lock (WSOLA).
 const HOP = 1024; // połowa ziarna WSOLA (~23 ms)
 const SEEK = 512; // zakres szukania najlepszego dopasowania
+const XFADE = 0.003; // s - mikro-przejście na szwie pętli
 
 class DeckProcessor extends AudioWorkletProcessor {
   constructor() {
@@ -18,6 +19,7 @@ class DeckProcessor extends AudioWorkletProcessor {
     this.seq = 0;
     this.tick = 0;
     this.ola = null;
+    this.xf = null;
     this.fade = new Float32Array(HOP);
     for (let i = 0; i < HOP; i++) this.fade[i] = 0.5 - 0.5 * Math.cos((Math.PI * i) / HOP);
     this.port.onmessage = (e) => this.onMessage(e.data);
@@ -36,6 +38,7 @@ class DeckProcessor extends AudioWorkletProcessor {
         this.scratch = false;
         this.env = 0;
         this.ola = null;
+        this.xf = null;
         break;
       case 'play': this.playing = true; break;
       case 'pause': this.playing = false; break;
@@ -45,6 +48,7 @@ class DeckProcessor extends AudioWorkletProcessor {
         this.seq = m.seq;
         this.env = 0; // krótki fade-in zamiast trzasku
         this.ola = null;
+        this.xf = null;
         this.roll = null;
         break;
       case 'rate': this.rate = m.rate; break;
@@ -52,8 +56,7 @@ class DeckProcessor extends AudioWorkletProcessor {
       case 'loop':
         this.loop = m.loop ? { start: m.loop.start * sampleRate, end: m.loop.end * sampleRate } : null;
         if (this.loop && m.wrap && this.pos >= this.loop.end) {
-          this.pos = this.loop.start + ((this.pos - this.loop.start) % (this.loop.end - this.loop.start));
-          this.ola = null;
+          this.jump(this.loop.start + ((this.pos - this.loop.start) % (this.loop.end - this.loop.start)));
         }
         break;
       case 'roll':
@@ -72,6 +75,24 @@ class DeckProcessor extends AudioWorkletProcessor {
       case 'scratchMove': this.target = clamp(this.target + m.delta * sampleRate); break;
       case 'scratchEnd': this.scratch = false; break;
     }
+  }
+
+  /** Skok na szwie pętli: stary sygnał wybrzmiewa przez 3 ms pod nowym, więc nie ma trzasku. */
+  jump(to) {
+    this.xf = { pos: this.pos, k: 0 };
+    this.pos = to;
+    this.ola = null;
+  }
+
+  sample(c, pos) {
+    const s = this.ch[Math.min(c, this.ch.length - 1)];
+    const i1 = Math.floor(pos);
+    const t = pos - i1;
+    const y0 = s[i1 - 1] || 0, y1 = s[i1] || 0, y2 = s[i1 + 1] || 0, y3 = s[i1 + 2] || 0;
+    const a = 1.5 * (y1 - y2) + 0.5 * (y3 - y0);
+    const b = y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3;
+    const d = 0.5 * (y2 - y0);
+    return ((a * t + b) * t + d) * t + y1;
   }
 
   /** Szuka początku następnego ziarna najbardziej podobnego do naturalnej kontynuacji poprzedniego. */
@@ -109,16 +130,15 @@ class DeckProcessor extends AudioWorkletProcessor {
   }
 
   resampled(out, i, gain) {
-    const i1 = Math.floor(this.pos);
-    const t = this.pos - i1;
-    for (let c = 0; c < out.length; c++) {
-      const s = this.ch[Math.min(c, this.ch.length - 1)];
-      const y0 = s[i1 - 1] || 0, y1 = s[i1] || 0, y2 = s[i1 + 1] || 0, y3 = s[i1 + 2] || 0;
-      const a = 1.5 * (y1 - y2) + 0.5 * (y3 - y0);
-      const b = y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3;
-      const d = 0.5 * (y2 - y0);
-      out[c][i] = (((a * t + b) * t + d) * t + y1) * gain;
-    }
+    for (let c = 0; c < out.length; c++) out[c][i] = this.sample(c, this.pos) * gain;
+  }
+
+  crossfade(out, i, gain, step) {
+    const x = this.xf;
+    const w = ++x.k / (XFADE * sampleRate);
+    if (w >= 1) { this.xf = null; return; }
+    for (let c = 0; c < out.length; c++) out[c][i] = out[c][i] * w + this.sample(c, x.pos) * gain * (1 - w);
+    x.pos += step;
   }
 
   process(_inputs, outputs) {
@@ -150,18 +170,18 @@ class DeckProcessor extends AudioWorkletProcessor {
       if (gain > 0) {
         if (this.ola) this.stretched(out, i, gain);
         else this.resampled(out, i, gain);
+        if (this.xf) this.crossfade(out, i, gain, step);
       }
       const prev = this.pos;
       this.pos += step;
       const r = this.roll;
       if (r && !this.scratch) {
         r.shadow += step;
-        if (this.pos >= r.start + r.length) { this.pos = r.start + ((this.pos - r.start) % r.length); this.ola = null; }
+        if (this.pos >= r.start + r.length) this.jump(r.start + ((this.pos - r.start) % r.length));
       }
       const l = this.loop;
       if (!r && l && !this.scratch && step > 0 && prev < l.end && this.pos >= l.end) {
-        this.pos = l.start + (this.pos - l.end);
-        this.ola = null;
+        this.jump(l.start + ((this.pos - l.end) % (l.end - l.start)));
       }
       if (this.pos >= len - 1) {
         this.pos = len - 1;

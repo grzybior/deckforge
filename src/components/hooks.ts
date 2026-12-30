@@ -2,6 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { engine, DECKS } from '../audio/AudioEngine';
 import { onFrame } from '../ui/frame';
 import { session } from '../library/session';
+import { prefs } from '../library/prefs';
 import { midi } from '../midi/MidiManager';
 import { library } from '../library/store';
 import { keyboard } from '../input/KeyboardManager';
@@ -24,3 +25,9 @@ export const usePlaying = () => useSyncExternalStore(engine.subscribe, () =>
   DECKS.map((d) => (engine.decks[d].playing ? `${engine.decks[d].key}:${engine.decks[d].musicalKey?.camelot}` : '')).join('|'));
 
 export const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+/** Czy deck jest chroniony (Load Lock włączony i gra). Przerysowuje przy zmianie ustawienia; granie śledzi usePlaying. */
+export function useLoadLock() {
+  useSyncExternalStore(prefs.subscribe, prefs.getVersion);
+  return engine.loadLock;
+}

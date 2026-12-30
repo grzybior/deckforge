@@ -7,6 +7,7 @@ import { session } from '../library/session';
 import { nextSort, sortTracks, type Sort, type SortColumn } from '../library/sort';
 import { uiHooks } from '../actions';
 import { KeyBadge } from './KeyBadge';
+import { LoadButtons } from './LoadButtons';
 import { fmtTime, useLibrary, usePlaying, useSession } from './hooks';
 import type { TrackMetadata } from '../../shared/types';
 
@@ -100,7 +101,7 @@ export const PlaylistTable = memo(function PlaylistTable({ load, notify }: Props
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-subtle px-2 py-1">
-        <select className="btn max-w-56" value={playlist?.id ?? ''} onChange={(e) => void library.open(e.target.value).catch(fail(notify))}>
+        <select className="btn max-w-56" value={playlist?.id ?? ''} onChange={(e) => { e.currentTarget.blur(); void library.open(e.target.value).catch(fail(notify)); }}>
           <option value="">Wybierz playlistę…</option>
           {library.summaries.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.count})</option>)}
         </select>
@@ -168,7 +169,7 @@ export const PlaylistTable = memo(function PlaylistTable({ load, notify }: Props
           const dim = done ? 'opacity-45' : '';
           return (
             <div key={t.id} data-track={t.id} className="scroll-mt-8">
-              <div className={`group ${GRID} border-l-2 py-0.5 ${onDeck(t)} ${matches(t) ? 'bg-ok/10' : i === current ? 'bg-elevated' : i % 2 ? 'bg-white/[0.02] hover:bg-elevated' : 'hover:bg-elevated'}`} onClick={() => setSelected(t.id)}>
+              <div className={`group ${GRID} border-l-2 py-0.5 ${i === current ? 'ring-1 ring-zinc-300/70 ring-inset' : ''} ${onDeck(t)} ${matches(t) ? 'bg-ok/10' : i === current ? 'bg-elevated' : i % 2 ? 'bg-white/[0.02] hover:bg-elevated' : 'hover:bg-elevated'}`} aria-selected={i === current} onClick={() => setSelected(t.id)}>
                 <span title={t.errorReason ?? LABEL[state]} className={busy ? 'animate-pulse' : ''}>{DOT[state]}</span>
                 <span className="text-xs whitespace-nowrap text-ok">{done ? '✓ Zagrany' : ''}</span>
                 <span className={dim}><KeyBadge value={parseKey(t.key)} /></span>
@@ -183,8 +184,7 @@ export const PlaylistTable = memo(function PlaylistTable({ load, notify }: Props
                 </div>
                 <div className="flex justify-end gap-1">
                   {state === 'red' && <button className="btn !border-warn" onClick={() => setReplacing(t.id)}>Podmień</button>}
-                  <button className="btn !border-deck-a" onClick={() => loadTrack('a', t)}>Load A</button>
-                  <button className="btn !border-deck-b" onClick={() => loadTrack('b', t)}>Load B</button>
+                  <LoadButtons onLoad={(d) => loadTrack(d, t)} />
                   <button className="btn" title="Usuń z playlisty" onClick={() => library.removeTrack(t.id)}>✕</button>
                 </div>
               </div>

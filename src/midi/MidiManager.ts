@@ -1,6 +1,7 @@
 import { controlKind, dispatch, isControl } from '../actions';
 import { engine } from '../audio/AudioEngine';
 import { onFrame } from '../ui/frame';
+import { PAD_LOOPS, PAD_LOOPS_SHIFT } from '../audio/loops';
 import type { MidiBinding, MidiMapping } from '../../shared/types';
 
 interface Msg { type: MidiBinding['type']; channel: number; number: number; value: number; pressed: boolean }
@@ -51,10 +52,14 @@ export function ledState(control: string): boolean {
   if (b === 'sync') return st.synced;
   if (b === 'scratchMode') return st.scratchMode;
   if (/^hotcue(Clear)?\d$/.test(b)) return st.hotCues[n] !== null;
-  if (/^loop\d$/.test(b)) return st.loop?.beats === Number(b.slice(4));
+  if (/^loop\d+(_\d)?$/.test(b)) {
+    const [whole, part] = b.slice(4).split('_').map(Number);
+    return st.loop?.beats === (part ? whole / part : whole);
+  }
+  if (/^loopPad\d$/.test(b)) return st.loop?.beats === (engine.shift ? PAD_LOOPS_SHIFT : PAD_LOOPS)[n];
   if (/^fx\d$/.test(b)) return n === 3 ? st.fx.roll : st.fx.slots[n];
   if (/^sampler\d$/.test(b)) return true;
-  if (/^pad\d$/.test(b)) return st.padMode === 'hotcue' ? st.hotCues[n] !== null : st.loop?.beats === [1, 2, 4, 8][n];
+  if (/^pad\d$/.test(b)) return st.padMode === 'hotcue' ? st.hotCues[n] !== null : st.loop?.beats === PAD_LOOPS[n];
   return false;
 }
 

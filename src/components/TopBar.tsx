@@ -1,5 +1,6 @@
 import { memo } from 'react';
-import { useMidi } from './hooks';
+import { useLoadLock, useMidi } from './hooks';
+import { prefs } from '../library/prefs';
 import { useUpdates } from './updates';
 import { midi } from '../midi/MidiManager';
 
@@ -19,6 +20,7 @@ const Dot = ({ color }: { color: string }) => <span className={`h-1.5 w-1.5 roun
 
 export const TopBar = memo(function TopBar({ full, learn, toggleFull, toggleLearn, openSettings }: Props) {
   useMidi();
+  const locked = useLoadLock();
   const { ytdlp } = useUpdates();
   const busy = ['checking', 'downloading', 'verifying'].includes(ytdlp.phase);
   const button = 'btn flex items-center gap-1.5';
@@ -39,6 +41,8 @@ export const TopBar = memo(function TopBar({ full, learn, toggleFull, toggleLear
         )}
       </div>
       <nav className="flex justify-end gap-1">
+        <button className={`${button} ${locked ? 'btn-on' : ''}`} aria-pressed={locked} title="Chroń grający deck przed załadowaniem nowego utworu"
+          onClick={(e) => { e.currentTarget.blur(); prefs.setLoadLock(!locked); }}>{locked ? '🔒' : '🔓'} Load Lock</button>
         <button className={button} title="Skrót: Tab" onClick={(e) => { e.currentTarget.blur(); toggleFull(); }}><Icon name="expand" />{full ? 'Pokaż decki' : 'Powiększ playlistę'}</button>
         <button className={button} onClick={() => openSettings('Audio / Wyjścia')}><Icon name="audio" />Audio / Wyjścia</button>
         <button className={button} onClick={() => openSettings('Klawiatura')}><Icon name="keys" />Klawiatura</button>

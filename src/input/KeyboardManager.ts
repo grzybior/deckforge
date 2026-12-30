@@ -28,8 +28,17 @@ export function runAction(id: string, pressed: boolean, step: number) {
     return pressed ? dispatch('mixer.crossfader', { value: clamp(engine.mix.crossfader + (name === 'left' ? -step : step)) }) : undefined;
   }
   if (group === 'view') return dispatch(id, { pressed });
+  if (name === 'loadA' || name === 'loadB') return dispatch(`${name.slice(-1).toLowerCase()}.load`, { pressed });
   if (group === 'library') return pressed ? dispatch('library.scroll', { delta: name === 'up' ? -1 : 1 }) : undefined;
   dispatch(name === 'pfl' ? `mixer.${group}.pfl` : id, { pressed });
+}
+
+/** Akcje dodane w nowszych wersjach: dopisz domyślny skrót, jeśli akcji nigdy nie zapisano i klawisz jest wolny. */
+export function addNewDefaults(bindings: Record<string, string>) {
+  if (!Object.keys(bindings).length) return;
+  for (const id of ['view.library', 'library.loadA', 'library.loadB']) {
+    if (!(id in bindings) && !Object.values(bindings).includes(DEFAULT_BINDINGS[id])) bindings[id] = DEFAULT_BINDINGS[id];
+  }
 }
 
 export class KeyboardManager {
@@ -54,9 +63,7 @@ export class KeyboardManager {
     const saved = await window.dj.loadKeyboard();
     if (saved?.version === 1) {
       const bindings = { ...(saved.bindings ?? {}) };
-      // skrót dodany w 1.2.0: dopisz do wcześniej zapisanej konfiguracji, jeśli Tab jest wolny
-      const used = Object.values(bindings);
-      if (used.length && !bindings['view.library'] && !used.includes('Tab')) bindings['view.library'] = 'Tab';
+      addNewDefaults(bindings);
       this.config = { version: 1, step: saved.step || 0.05, bindings };
       this.emit();
     }
@@ -72,19 +79,19 @@ export class KeyboardManager {
   }
   assign(action: string, combo: string) {
     const bindings = { ...this.config.bindings };
-    for (const [k, v] of Object.entries(bindings)) if (v === combo) delete bindings[k];
+    for (const [k, v] of Object.entries(bindings)) if (v === combo) bindings[k] = '';
     bindings[action] = combo;
     this.config = { ...this.config, bindings };
     this.save();
   }
   clear(action: string) {
     const bindings = { ...this.config.bindings };
-    delete bindings[action];
+    bindings[action] = '';
     this.config = { ...this.config, bindings };
     this.save();
   }
   clearAll() {
-    this.config = { ...this.config, bindings: {} };
+    this.config = { ...this.config, bindings: Object.fromEntries(ACTIONS.map((a) => [a.id, ''])) };
     this.save();
   }
   reset() {

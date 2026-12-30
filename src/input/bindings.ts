@@ -19,6 +19,8 @@ export const ACTIONS: ActionDef[] = [
   { id: 'mixer.right', label: 'Crossfader w prawo', group: 'Mikser', repeat: true },
   { id: 'library.up', label: 'Lista w górę', group: 'Mikser', repeat: true },
   { id: 'library.down', label: 'Lista w dół', group: 'Mikser', repeat: true },
+  { id: 'library.loadA', label: 'Załaduj zaznaczony → A', group: 'Mikser' },
+  { id: 'library.loadB', label: 'Załaduj zaznaczony → B', group: 'Mikser' },
   { id: 'view.library', label: 'Powiększ playlistę / pokaż decki', group: 'Mikser' },
 ];
 
@@ -33,7 +35,7 @@ export const DEFAULT_BINDINGS: Record<string, string> = {
   ...deck('b', ['Slash', 'Period', 'Comma', 'KeyY', 'KeyU', 'KeyI', 'KeyK', 'KeyO', 'KeyL', 'KeyP', 'Semicolon',
     'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Shift+Digit7', 'Shift+Digit8', 'Shift+Digit9', 'Shift+Digit0',
     'KeyM', 'KeyN', 'Shift+KeyN', 'KeyJ', 'KeyH']),
-  'mixer.left': 'ArrowLeft', 'mixer.right': 'ArrowRight', 'library.up': 'ArrowUp', 'library.down': 'ArrowDown', 'view.library': 'Tab',
+  'mixer.left': 'ArrowLeft', 'mixer.right': 'ArrowRight', 'library.up': 'ArrowUp', 'library.down': 'ArrowDown', 'view.library': 'Tab', 'library.loadA': 'Ctrl+ArrowLeft', 'library.loadB': 'Ctrl+ArrowRight',
 };
 
 const MODIFIER_CODES = /^(Control|Shift|Alt|Meta)(Left|Right)$/;

@@ -8,6 +8,7 @@ import { newTrack } from '../library/track';
 import { uiHooks } from '../actions';
 import { KeyBadge } from './KeyBadge';
 import { PlaylistTable } from './PlaylistTable';
+import { LoadButtons } from './LoadButtons';
 import { fmtTime, usePlaying, useSession } from './hooks';
 import { session } from '../library/session';
 import type { CacheInfo, LocalFile, SearchSource, YtResult } from '../../shared/types';
@@ -88,7 +89,11 @@ export const Browser = memo(function Browser({ full, toggleFull, items, addItems
   // zakładka Playlisty rejestruje własną obsługę w PlaylistTable
   if (tab !== 'playlists') {
     uiHooks.load = loadSelected;
-    uiHooks.scroll = (d) => setSelected((s) => Math.max(0, Math.min(count - 1, s + Math.sign(d))));
+    uiHooks.scroll = (d) => {
+      const next = Math.max(0, Math.min(count - 1, selected + Math.sign(d)));
+      setSelected(next);
+      document.querySelector(`[data-row="${next}"]`)?.scrollIntoView({ block: 'nearest' });
+    };
   }
 
   const search = async (e: FormEvent) => {
@@ -132,13 +137,8 @@ export const Browser = memo(function Browser({ full, toggleFull, items, addItems
     });
   };
 
-  const row = (i: number, match: boolean) => `flex items-center gap-2 border-b border-zinc-900 px-2 py-1 ${match ? 'bg-ok/10' : i === selected ? 'bg-elevated' : i % 2 ? 'bg-white/[0.02] hover:bg-elevated' : 'hover:bg-elevated'}`;
-  const loadButtons = (fn: (d: DeckId) => void) => (
-    <>
-      <button className="btn !border-deck-a" onClick={() => fn('a')}>Load A</button>
-      <button className="btn !border-deck-b" onClick={() => fn('b')}>Load B</button>
-    </>
-  );
+  const row = (i: number, match: boolean) => `flex items-center gap-2 border-b border-zinc-900 px-2 py-1 ${i === selected ? 'ring-1 ring-zinc-300/70 ring-inset' : ''} ${match ? 'bg-ok/10' : i === selected ? 'bg-elevated' : i % 2 ? 'bg-white/[0.02] hover:bg-elevated' : 'hover:bg-elevated'}`;
+  const loadButtons = (fn: (d: DeckId) => void) => <LoadButtons onLoad={fn} />;
   const tabButton = (t: Tab, label: string) => (
     <button className={`btn ${tab === t ? 'btn-on' : ''}`} onClick={() => { setTab(t); setSelected(0); }}>{label}</button>
   );
@@ -159,7 +159,7 @@ export const Browser = memo(function Browser({ full, toggleFull, items, addItems
           <form onSubmit={search} className="flex flex-1 gap-2">
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Fraza, link do utworu lub playlisty (list=…)"
               className="min-w-0 flex-1 field px-2 py-1 select-text" />
-            <select value={source} onChange={(e) => setSource(e.target.value as SearchSource)} className="btn">
+            <select value={source} onChange={(e) => { e.currentTarget.blur(); setSource(e.target.value as SearchSource); }} className="btn">
               <option value="youtube">YouTube</option>
               <option value="ytmusic">YT Music</option>
             </select>
@@ -180,7 +180,7 @@ export const Browser = memo(function Browser({ full, toggleFull, items, addItems
             </div>
           )}
           {tab === 'local' && items.map((it, i) => (
-            <div key={it.key} className={row(i, matches(it.key))} onClick={() => setSelected(i)}>
+            <div key={it.key} data-row={i} className={row(i, matches(it.key))} onClick={() => setSelected(i)}>
               <KeyBadge value={readKey(it.key)} />
               <span className={`flex-1 truncate ${played(it.key) ? 'opacity-50' : ''}`}>{it.name}</span>
               {playedMark(it.key)}
@@ -190,7 +190,7 @@ export const Browser = memo(function Browser({ full, toggleFull, items, addItems
             </div>
           ))}
           {tab === 'yt' && results.map((r, i) => (
-            <div key={`${r.id}-${i}`} className={row(i, matches(`yt:${r.id}`))} onClick={() => setSelected(i)}>
+            <div key={`${r.id}-${i}`} data-row={i} className={row(i, matches(`yt:${r.id}`))} onClick={() => setSelected(i)}>
               <KeyBadge value={readKey(`yt:${r.id}`)} />
               <img src={`https://i.ytimg.com/vi/${r.id}/default.jpg`} alt="" className="h-8 w-11 rounded object-cover" />
               <span className={`flex-1 truncate ${played(`yt:${r.id}`) ? 'opacity-50' : ''}`}>{r.title} <span className="text-zinc-500">{r.uploader}</span></span>

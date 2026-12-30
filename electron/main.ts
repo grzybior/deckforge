@@ -9,7 +9,7 @@ import { Updater } from './Updater';
 import { AUDIO_RE, PlaylistStorage } from './PlaylistStorage';
 import { readJson, writeJson } from './jsonStore';
 import { migrateLegacyUserData } from './migrate';
-import type { KeyboardConfig, LocalFile, MidiMapping, OutputSettings, PlaylistFile, SearchSource, UpdateSettings } from '../shared/types';
+import type { KeyboardConfig, LocalFile, MidiMapping, OutputSettings, PlaylistFile, Preferences, SearchSource, UpdateSettings } from '../shared/types';
 
 const DEV_URL = app.isPackaged ? undefined : process.env.VITE_DEV_SERVER_URL;
 const APP_ORIGIN = 'app://bundle';
@@ -173,6 +173,8 @@ async function registerIpc() {
     return settings;
   });
 
+  handle('prefs:load', () => readJson<Preferences>(file('preferences.json')));
+  handle('prefs:save', (_e, p: Preferences) => writeJson(file('preferences.json'), { loadLock: p.loadLock !== false }, 1_000));
   handle('keyboard:load', () => readJson<KeyboardConfig>(file('keyboard-bindings.json')));
   handle('keyboard:save', (_e, c: KeyboardConfig) => writeJson(file('keyboard-bindings.json'), c, 100_000));
   handle('output:load', () => readJson<OutputSettings>(file('audio-output.json')));

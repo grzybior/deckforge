@@ -102,6 +102,7 @@ export interface MidiMapping {
   leds?: MidiLed[];
 }
 
+export interface Preferences { loadLock: boolean }
 export interface KeyboardConfig { version: 1; step: number; bindings: Record<string, string> }
 
 export interface DjApi {
@@ -139,6 +140,8 @@ export interface DjApi {
   updateSettings(): Promise<UpdateSettings>;
   setUpdateSettings(patch: Partial<UpdateSettings>): Promise<UpdateSettings>;
 
+  loadPreferences(): Promise<Preferences | null>;
+  savePreferences(p: Preferences): Promise<void>;
   loadKeyboard(): Promise<KeyboardConfig | null>;
   saveKeyboard(c: KeyboardConfig): Promise<void>;
   loadOutput(): Promise<OutputSettings | null>;

@@ -213,7 +213,7 @@
       "type": "note",
       "channel": 6,
       "number": 16,
-      "control": "a.loop1",
+      "control": "a.loopPad1",
       "mode": "button"
     },
     {
@@ -255,7 +255,7 @@
       "type": "note",
       "channel": 6,
       "number": 17,
-      "control": "a.loop2",
+      "control": "a.loopPad2",
       "mode": "button"
     },
     {
@@ -297,7 +297,7 @@
       "type": "note",
       "channel": 6,
       "number": 18,
-      "control": "a.loop4",
+      "control": "a.loopPad3",
       "mode": "button"
     },
     {
@@ -339,7 +339,7 @@
       "type": "note",
       "channel": 6,
       "number": 19,
-      "control": "a.loop8",
+      "control": "a.loopPad4",
       "mode": "button"
     },
     {
@@ -511,7 +511,7 @@
       "type": "note",
       "channel": 7,
       "number": 16,
-      "control": "b.loop1",
+      "control": "b.loopPad1",
       "mode": "button"
     },
     {
@@ -553,7 +553,7 @@
       "type": "note",
       "channel": 7,
       "number": 17,
-      "control": "b.loop2",
+      "control": "b.loopPad2",
       "mode": "button"
     },
     {
@@ -595,7 +595,7 @@
       "type": "note",
       "channel": 7,
       "number": 18,
-      "control": "b.loop4",
+      "control": "b.loopPad3",
       "mode": "button"
     },
     {
@@ -637,7 +637,7 @@
       "type": "note",
       "channel": 7,
       "number": 19,
-      "control": "b.loop8",
+      "control": "b.loopPad4",
       "mode": "button"
     },
     {
@@ -666,6 +666,62 @@
       "channel": 7,
       "number": 43,
       "control": "b.fxSelect4",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 24,
+      "control": "a.loopPadShift1",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 25,
+      "control": "a.loopPadShift2",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 26,
+      "control": "a.loopPadShift3",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 6,
+      "number": 27,
+      "control": "a.loopPadShift4",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 24,
+      "control": "b.loopPadShift1",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 25,
+      "control": "b.loopPadShift2",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 26,
+      "control": "b.loopPadShift3",
+      "mode": "button"
+    },
+    {
+      "type": "note",
+      "channel": 7,
+      "number": 27,
+      "control": "b.loopPadShift4",
       "mode": "button"
     }
   ],
@@ -720,7 +776,7 @@
       "off": 0
     },
     {
-      "control": "a.loop1",
+      "control": "a.loopPad1",
       "channel": 6,
       "note": 16,
       "on": 127,
@@ -755,7 +811,7 @@
       "off": 0
     },
     {
-      "control": "a.loop2",
+      "control": "a.loopPad2",
       "channel": 6,
       "note": 17,
       "on": 127,
@@ -790,7 +846,7 @@
       "off": 0
     },
     {
-      "control": "a.loop4",
+      "control": "a.loopPad3",
       "channel": 6,
       "note": 18,
       "on": 127,
@@ -825,7 +881,7 @@
       "off": 0
     },
     {
-      "control": "a.loop8",
+      "control": "a.loopPad4",
       "channel": 6,
       "note": 19,
       "on": 127,
@@ -888,7 +944,7 @@
       "off": 0
     },
     {
-      "control": "b.loop1",
+      "control": "b.loopPad1",
       "channel": 7,
       "note": 16,
       "on": 127,
@@ -923,7 +979,7 @@
       "off": 0
     },
     {
-      "control": "b.loop2",
+      "control": "b.loopPad2",
       "channel": 7,
       "note": 17,
       "on": 127,
@@ -958,7 +1014,7 @@
       "off": 0
     },
     {
-      "control": "b.loop4",
+      "control": "b.loopPad3",
       "channel": 7,
       "note": 18,
       "on": 127,
@@ -993,7 +1049,7 @@
       "off": 0
     },
     {
-      "control": "b.loop8",
+      "control": "b.loopPad4",
       "channel": 7,
       "note": 19,
       "on": 127,

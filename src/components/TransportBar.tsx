@@ -13,7 +13,7 @@ function Slot({ deck }: { deck: DeckId }) {
     if (time.current && time.current.textContent !== v) time.current.textContent = v;
   });
   return (
-    <div className={`panel deck-${deck} flex min-w-0 flex-1 items-center gap-2 px-2 py-1`}>
+    <div data-deck={deck} className={`panel deck-${deck} flex min-w-0 flex-1 items-center gap-2 px-2 py-1`}>
       <span className={`text-lg font-black text-(--accent)`}>{deck.toUpperCase()}</span>
       <Btn control={`${deck}.play`} active={st.playing} className="btn-play w-12">{st.playing ? '❚❚' : '▶'}</Btn>
       <span className="min-w-0 flex-1 truncate text-sm font-semibold">{st.title || '—'} <span className="font-normal text-zinc-500">{st.artist}</span></span>

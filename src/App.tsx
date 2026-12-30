@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { engine, type DeckId, type TrackSource } from './audio/AudioEngine';
+import { engine, DeckLocked, type DeckId, type TrackSource } from './audio/AudioEngine';
+import { flashDeck } from './ui/flashDeck';
+import { prefs } from './library/prefs';
 import { midi } from './midi/MidiManager';
 import { DeckView } from './components/DeckView';
 import { Mixer } from './components/Mixer';
@@ -50,9 +52,10 @@ export default function App() {
 
   const load = useCallback(async (deck: DeckId, make: () => Promise<TrackSource>) => {
     try {
-      if (engine.decks[deck].playing) throw new Error(`Deck ${deck.toUpperCase()} gra - zatrzymaj go przed załadowaniem.`);
+      if (engine.isLocked(deck)) throw new DeckLocked(deck); // zanim cokolwiek pobierzemy
       await engine.load(deck, await make());
     } catch (e) {
+      if (e instanceof DeckLocked) flashDeck(e.deck);
       notify(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e));
     }
   }, [notify]);
@@ -95,6 +98,7 @@ export default function App() {
     void (async () => {
       await engine.init();
       await keyboard.load();
+      await prefs.load();
       await library.init();
       stopOutputs = await outputs.start();
       await midi.start();

@@ -48,6 +48,8 @@ const api: DjApi = {
   updateSettings: () => invoke('updates:settings'),
   setUpdateSettings: (patch) => invoke('updates:setSettings', patch),
 
+  loadPreferences: () => invoke('prefs:load'),
+  savePreferences: (p) => invoke('prefs:save', p),
   loadKeyboard: () => invoke('keyboard:load'),
   saveKeyboard: (c) => invoke('keyboard:save', c),
   loadOutput: () => invoke('output:load'),
