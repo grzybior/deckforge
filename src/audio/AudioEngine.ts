@@ -3,9 +3,10 @@ import { toMono, type TrackKey } from './KeyAnalyzer';
 import { BUILTIN_SAMPLES, makeSample } from './sampler';
 import { saveGrid, saveKey, readGrid } from './trackMeta';
 import { DEFAULT_OUTPUT } from './outputs';
+import { beatOne, firstSound, gainFor } from './AudioAnalyzer';
 import { MAX_BEATS, MIN_BEATS, loopStart, wrapPosition } from './loops';
 import { compressWave, keyLabel, toHotCues } from '../library/track';
-import type { OutputSettings, SavedLoop, TrackMetadata } from '../../shared/types';
+import type { AutoCueMode, OutputSettings, SavedLoop, TrackMetadata } from '../../shared/types';
 import { FxUnit, FX_VARIANTS, ROLL_BEATS, initialFx, type FxState } from './effects';
 
 export type DeckId = 'a' | 'b';
@@ -17,6 +18,7 @@ export interface Loop { start: number; end: number; beats: number | null }
 export interface LoadedMeta {
   bpm: number | null; originalBpm: number | null; bpmLocked: boolean; beatOffset: number; key: TrackKey | null;
   hotCues: (number | null)[]; savedLoops: SavedLoop[]; wave: Waveform | null; analysed: boolean;
+  autoGainDb?: number | null; firstSoundTime?: number; autoCueTime?: number;
 }
 export interface TrackSource { key: string; title: string; artist: string; data: ArrayBuffer; meta?: LoadedMeta }
 
@@ -29,6 +31,7 @@ export interface DeckState {
   cuePoint: number; hotCues: (number | null)[]; loop: Loop | null; loopIn: number | null;
   scratchMode: boolean; synced: boolean; padMode: 'hotcue' | 'loop';
   fx: FxState; samples: string[]; samplePlaying: boolean[];
+  autoGainDb: number | null; firstSound: number;
 }
 
 export interface MixState {
@@ -42,6 +45,7 @@ const initialDeck = (): DeckState => ({
   cuePoint: 0, hotCues: [null, null, null, null], loop: null, loopIn: null,
   scratchMode: true, synced: false, padMode: 'hotcue',
   fx: initialFx(), samples: [...BUILTIN_SAMPLES], samplePlaying: [false, false, false, false],
+  autoGainDb: null, firstSound: 0,
 });
 
 const initialChannel = () => ({ trim: 0.5, low: 0.5, mid: 0.5, high: 0.5, filter: 0.5, fader: 1, pfl: false, kill: { low: false, mid: false, high: false } });
@@ -51,8 +55,9 @@ const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const eqGain = (v: number) => (v <= 0.001 ? 0 : Math.pow(10, (v < 0.5 ? (v - 0.5) * 52 : (v - 0.5) * 12) / 20));
 const trimGain = (v: number) => (v <= 0.5 ? (v * 2) ** 2 : Math.pow(10, ((v - 0.5) * 24) / 20));
 
-/** Łańcuch kanału: Gain -> 3-pasmowy izolator LR4 -> HPF -> LPF -> Fader -> Crossfader */
+/** Łańcuch kanału: Auto-Gain -> Trim -> 3-pasmowy izolator LR4 -> HPF -> LPF -> Fader -> Crossfader */
 class ChannelStrip {
+  readonly autoGain: GainNode;
   readonly trim: GainNode;
   readonly bands: Record<EqBand, GainNode>;
   readonly hpf: BiquadFilterNode;
@@ -73,7 +78,9 @@ class ChannelStrip {
       return b;
     };
     const LOW = 250, HIGH = 4000; // środek pasma Mid = 1 kHz
+    this.autoGain = gain();
     this.trim = gain();
+    this.autoGain.connect(this.trim);
     this.bands = { low: gain(), mid: gain(), high: gain() };
     const sum = gain();
     // allpass wyrównuje fazę pasma niskiego z drugim podziałem (płaska suma)
@@ -151,6 +158,9 @@ export class AudioEngine {
   private sampleBuffers: Record<DeckId, (AudioBuffer | null)[]> = { a: [null, null, null, null], b: [null, null, null, null] };
   private sampleSources: Record<DeckId, (AudioBufferSourceNode | null)[]> = { a: [null, null, null, null], b: [null, null, null, null] };
   shift = false;
+  loadId(id: DeckId) {
+    return this.d[id].loadToken;
+  }
   private hp!: GainNode;
   private outNodes: AudioNode[] = [];
   private cueCtx: AudioContext | null = null;
@@ -207,7 +217,7 @@ export class AudioEngine {
     for (const id of DECKS) {
       const node = new AudioWorkletNode(ctx, 'deck-processor', { numberOfInputs: 0, outputChannelCount: [2] });
       node.port.onmessage = (e) => this.onPosition(id, e.data);
-      node.connect(this.strips[id].trim);
+      node.connect(this.strips[id].autoGain);
       this.d[id].node = node;
     }
     for (const id of DECKS) this.sampleBuffers[id] = BUILTIN_SAMPLES.map((_, i) => makeSample(ctx, i));
@@ -323,10 +333,41 @@ export class AudioEngine {
   // ---------- mikser ----------
   private targets = new WeakMap<AudioParam, number>();
   /** Płynna zmiana (stała czasowa 15 ms). Powtórzona wartość nie dokłada automatyzacji na wątku audio. */
-  private set(p: AudioParam, v: number) {
+  private set(p: AudioParam, v: number, tau = 0.015) {
     if (this.targets.get(p) === v) return;
     this.targets.set(p, v);
-    p.setTargetAtTime(v, this.ctx.currentTime, 0.015);
+    p.setTargetAtTime(v, this.ctx.currentTime, tau);
+  }
+
+  // ---------- Auto-Gain ----------
+  autoGain = true;
+  autoCue: AutoCueMode = 'silence';
+
+  private applyAutoGain(id: DeckId, tau = 0.03) {
+    if (!this.strips) return;
+    const db = this.autoGain ? (this.decks[id].autoGainDb ?? 0) : 0;
+    this.set(this.strips[id].autoGain.gain, Math.pow(10, db / 20), tau);
+  }
+
+  setAutoGain(on: boolean) {
+    this.autoGain = on;
+    for (const id of DECKS) this.applyAutoGain(id);
+    this.emit();
+  }
+
+  /** Miejsce Auto-Cue dla bieżącego trybu (null = wyłączony). */
+  private cueFor(id: DeckId, strong: number | undefined): number | null {
+    const st = this.decks[id];
+    if (this.autoCue === 'off') return null;
+    if (this.autoCue === 'silence') return st.firstSound;
+    // ręcznie poprawiona siatka ma pierwszeństwo
+    if (st.bpmLocked && st.bpm) return beatOne(st.firstSound, st.bpm, st.beatOffset);
+    return strong ?? st.firstSound;
+  }
+
+  private moveCue(id: DeckId, time: number) {
+    this.decks[id].cuePoint = time;
+    this.seek(id, time);
   }
 
   private applyMix() {
@@ -407,8 +448,12 @@ export class AudioEngine {
         fx: st.fx, keyLock: st.keyLock, samples: st.samples, samplePlaying: st.samplePlaying,
       });
       d.pos = 0; d.bend = 0; d.nudge = 0; d.scratching = false; d.taps = [];
+      st.autoGainDb = meta?.autoGainDb ?? null;
+      st.firstSound = meta?.firstSoundTime ?? firstSound(mono, buf.sampleRate);
+      this.applyAutoGain(id);
       d.node.port.postMessage({ type: 'load', channels }, channels.map((c) => c.buffer));
-      this.seek(id, 0);
+      const start = this.cueFor(id, meta?.autoCueTime) ?? 0;
+      this.moveCue(id, start);
       this.sendRate(id);
       this.emit();
 
@@ -416,6 +461,14 @@ export class AudioEngine {
       worker.onmessage = (e: MessageEvent<Analysis>) => {
         if (token === d.loadToken) {
           st.wave = e.data.wave; // pełna rozdzielczość zastępuje skompresowaną z playlisty
+          const loud = e.data.loudnessDb ?? null;
+          const gainDb = gainFor(loud, e.data.peakDb ?? null);
+          const levels = { loudnessDb: loud, autoGainDb: gainDb, firstSoundTime: e.data.firstSoundTime, autoCueTime: e.data.autoCueTime };
+          if (st.autoGainDb === null) {
+            st.autoGainDb = gainDb;
+            this.applyAutoGain(id, st.playing ? 0.5 : 0.03); // w trakcie grania - łagodnie
+          }
+          if (meta?.analysed) this.onTrackEdit(src.key, levels); // wpis sprzed 1.4
           if (!meta?.analysed) {
             // ręcznie poprawiona siatka ma pierwszeństwo przed analizą
             const grid = meta?.bpmLocked ? { bpm: st.bpm!, offset: st.beatOffset } : meta ? null : readGrid(src.key);
@@ -426,8 +479,12 @@ export class AudioEngine {
             this.onTrackEdit(src.key, {
               status: 'available', duration: st.duration, originalBpm: e.data.bpm, bpm: st.bpm, bpmLocked: st.bpmLocked,
               beatGridOffset: st.beatOffset, key: e.data.key ? keyLabel(e.data.key) : null, camelot: e.data.key?.camelot ?? null,
-              waveformPeaks: compressWave(e.data.wave), analyzedAt: Date.now(),
+              waveformPeaks: compressWave(e.data.wave), analyzedAt: Date.now(), ...levels,
             });
+          }
+          // Beat 1 znany dopiero teraz - przesuń, tylko jeśli nikt jeszcze nie ruszył decka
+          if (this.autoCue === 'beat' && meta?.autoCueTime === undefined && !st.playing && st.cuePoint === start && Math.abs(this.position(id) - start) < 0.01) {
+            this.moveCue(id, this.cueFor(id, e.data.autoCueTime) ?? start);
           }
           saveKey(src.key, st.musicalKey);
           this.emit();

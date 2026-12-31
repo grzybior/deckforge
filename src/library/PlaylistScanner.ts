@@ -1,6 +1,7 @@
 // Kolejka skanowania: dostępność -> audio -> analiza w Web Workerze. Limit równoległości i odstęp dla YouTube.
 import type { Analysis } from '../audio/analysis';
 import { toMono } from '../audio/KeyAnalyzer';
+import { gainFor } from '../audio/AudioAnalyzer';
 import { compressWave, keyLabel, videoId } from './track';
 import type { Availability, DjApi, TrackMetadata } from '../../shared/types';
 
@@ -45,6 +46,10 @@ export function applyAnalysis(t: TrackMetadata, { duration, analysis }: Analysed
     camelot: analysis.key?.camelot ?? null,
     waveformPeaks: compressWave(analysis.wave),
     analyzedAt: Date.now(),
+    loudnessDb: analysis.loudnessDb ?? null,
+    autoGainDb: gainFor(analysis.loudnessDb ?? null, analysis.peakDb ?? null),
+    firstSoundTime: analysis.firstSoundTime,
+    autoCueTime: analysis.autoCueTime,
   };
 }
 
@@ -120,7 +125,7 @@ export class PlaylistScanner {
   private async process(t: TrackMetadata, force: boolean, signal: AbortSignal) {
     const { api } = this.o;
     const youtube = t.sourceType === 'youtube';
-    const analysed = !!t.analyzedAt && !!t.waveformPeaks && !force;
+    const analysed = !!t.analyzedAt && !!t.waveformPeaks && t.loudnessDb !== undefined && !force;
     if (youtube) {
       // odstęp między zapytaniami, żeby nie prowokować limitów YouTube
       const wait = Math.max(0, this.nextYoutube - Date.now());

@@ -33,6 +33,10 @@ export interface TrackMetadata {
   hotCues: HotCue[];
   savedLoops: SavedLoop[];
   analyzedAt: number | null;
+  loudnessDb?: number | null; // uproszczone LUFS; brak pola = utwór sprzed 1.4
+  autoGainDb?: number;
+  firstSoundTime?: number; // koniec ciszy na początku
+  autoCueTime?: number; // pierwsze mocne uderzenie
 }
 
 export interface PlaylistFile {
@@ -102,7 +106,20 @@ export interface MidiMapping {
   leds?: MidiLed[];
 }
 
-export interface Preferences { loadLock: boolean }
+export type AutoCueMode = 'off' | 'silence' | 'beat';
+export interface Preferences { loadLock: boolean; autoGain: boolean; autoCue: AutoCueMode }
+export interface SessionTrackEntry {
+  playedAt: string; // HH:MM:SS
+  offsetFromSessionStart: string; // HH:MM:SS
+  deck: 'A' | 'B';
+  title: string;
+  artist: string;
+  bpm: number | null;
+  camelot: string | null;
+  sourceType: SourceType;
+  pathOrUrl: string;
+}
+export interface BackupSummary { createdAt: string; playlists: number; tracks: number; settings: string[] }
 export interface KeyboardConfig { version: 1; step: number; bindings: Record<string, string> }
 
 export interface DjApi {
@@ -142,6 +159,10 @@ export interface DjApi {
 
   loadPreferences(): Promise<Preferences | null>;
   savePreferences(p: Preferences): Promise<void>;
+  exportSetlist(entries: SessionTrackEntry[]): Promise<string | null>;
+  backupCreate(localStorage: Record<string, string>): Promise<string | null>;
+  backupRestore(): Promise<{ localStorage: Record<string, string> } | null>;
+  relaunch(): Promise<void>;
   loadKeyboard(): Promise<KeyboardConfig | null>;
   saveKeyboard(c: KeyboardConfig): Promise<void>;
   loadOutput(): Promise<OutputSettings | null>;

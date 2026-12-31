@@ -86,6 +86,16 @@ też mapowanie Numark Party Mix (z tego samego źródła).
 „MIDI Learn” → kliknij kontrolkę na ekranie → porusz elementem na kontrolerze. Zapis:
 `%APPDATA%\deckYT\midi-mappings.json`. Własne przypisania mają pierwszeństwo przed presetem. Esc kończy.
 
+## Auto-Gain, Auto-Cue, setlista, kopia zapasowa
+- **Auto-Gain** (pasek górny): wyrównuje utwory do ok. -14 LUFS (korekcja -12…+9 dB, bez wypychania szczytów
+  ponad 0 dBFS). Pokrętło Trim działa niezależnie. Wynik przy decku: „AG +2.1”.
+- **Auto-Cue** (Ustawienia → Odtwarzanie): Wyłączony / Koniec ciszy (domyślnie) / Beat 1.
+- **Eksportuj setlistę…** (pasek playlisty): `.txt`, `.csv` (Excel, separator `;`) lub `.json`. Historia żyje do
+  zamknięcia programu; „Wyczyść historię sesji” zeruje też zegar setu.
+- **Kopia zapasowa** (Ustawienia → Biblioteka / Dane): bez pobranego audio. Przed przywróceniem powstaje
+  `backup-before-restore.zip` w `%APPDATA%\deckYT`.
+- Utwory przeskanowane przed 1.4 dostaną głośność przy następnym skanowaniu lub załadowaniu.
+
 ## Load Lock, małe pętle, ładowanie z klawiatury
 - **Load Lock** (pasek górny, domyślnie włączony): grający deck nie przyjmie nowego utworu. Po wyłączeniu
   nowy utwór zastępuje grający i czeka zatrzymany.

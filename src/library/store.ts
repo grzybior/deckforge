@@ -10,6 +10,8 @@ export function metaOf(t: TrackMetadata): LoadedMeta {
     key: parseKey(t.key), hotCues: cueTimes(t.hotCues), savedLoops: t.savedLoops,
     wave: t.waveformPeaks && t.duration ? expandWave(t.waveformPeaks, t.duration) : null,
     analysed: !!t.analyzedAt,
+    autoGainDb: t.loudnessDb === undefined ? null : (t.autoGainDb ?? 0),
+    firstSoundTime: t.firstSoundTime, autoCueTime: t.autoCueTime,
   };
 }
 
@@ -27,6 +29,7 @@ class LibraryStore {
   onError: (m: string) => void = () => {};
   version = 0;
   private listeners = new Set<() => void>();
+  frozen = false; // trwa przywracanie kopii - nic nie zapisujemy
   private timer = 0;
   private dirty = new Set<PlaylistFile>();
   private scanTarget: PlaylistFile | null = null;
@@ -53,6 +56,7 @@ class LibraryStore {
   }
 
   private schedule(p: PlaylistFile) {
+    if (this.frozen) return;
     p.updatedAt = Date.now();
     this.dirty.add(p);
     clearTimeout(this.timer);

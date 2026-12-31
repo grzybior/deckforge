@@ -20,6 +20,11 @@ import { camelotRank, nextSort, sortTracks } from '../src/library/sort';
 import { PlayedTracker } from '../src/library/session';
 import { LOOP_SIZES, loopId, loopStart, wrapPosition } from '../src/audio/loops';
 import { readFileSync } from 'node:fs';
+import { beatOne, firstSound, gainFor, loudness } from '../src/audio/AudioAnalyzer';
+import { formatSetlist } from '../electron/SetlistExporter';
+import { createBackup, readBackup, restoreBackup } from '../electron/BackupManager';
+import { zip } from '../electron/zip';
+import { PlayedTracker as Tracker } from '../src/library/session';
 import { PlaylistScanner, applyAnalysis } from '../src/library/PlaylistScanner';
 
 const SR = 44100;
@@ -369,4 +374,61 @@ test('worklet: zawijanie krótkiej pętli nie robi trzasku', () => {
   }
   assert.ok(maxPos <= 0.1575 * 48000 + 1);
   assert.ok(biggest < 0.03, String(biggest));
+});
+
+// ---------- 1.4: głośność, setlista, kopia zapasowa ----------
+test('głośność, ograniczenia korekcji i koniec ciszy', () => {
+  const sr = 48000;
+  const sine = (a: number, seconds: number, lead = 0) =>
+    Float32Array.from({ length: (lead + seconds) * sr }, (_, i) => (i < lead * sr ? 0 : a * Math.sin((2 * Math.PI * 997 * i) / sr)));
+  // sinus 997 Hz w obu kanałach: LUFS ≈ dBFS szczytu
+  assert.ok(Math.abs(loudness(sine(0.1, 4), sr)! - -20) < 0.3);
+  assert.ok(Math.abs(loudness(sine(0.1, 4, 8), sr)! - -20) < 0.6, 'cisza nie zaniża');
+  assert.equal(loudness(new Float32Array(sr), sr), null);
+  assert.equal(gainFor(-4), -10);
+  assert.equal(gainFor(3), -12);
+  assert.equal(gainFor(-30), 9);
+  assert.equal(gainFor(-20, -2), 2);
+  assert.ok(Math.abs(firstSound(sine(0.5, 1, 2), sr) - 1.995) < 0.002);
+  assert.equal(beatOne(1.3, 120, 0.1), 1.6);
+});
+
+test('historia setu i formaty eksportu', () => {
+  let now = new Date(2026, 0, 1, 20, 0, 0).getTime();
+  const t = new Tracker(() => now);
+  const info = () => ({ title: '=Tytuł; "x"', artist: 'DJ', bpm: 126.4, camelot: '8A' });
+  now += 862_000;
+  for (let i = 0; i < 40; i++) t.tick('a', 'yt:abcdefghijk', true, 200, 1, 1, info);
+  assert.equal(t.history.length, 1);
+  assert.equal(t.history[0].offsetFromSessionStart, '00:14:22');
+  assert.equal(t.history[0].playedAt, '20:14:22');
+  assert.match(formatSetlist(t.history, 'txt'), /^00:14:22 \| DJ - =Tytuł; "x" \[126 BPM \| 8A\]/);
+  const csv = formatSetlist(t.history, 'csv');
+  assert.ok(csv.startsWith('\uFEFF') && csv.includes(`"'=Tytuł; ""x""` + '"') && csv.includes('126,4'));
+  assert.equal(JSON.parse(formatSetlist(t.history, 'json')).tracks[0].deck, 'A');
+  t.clear();
+  assert.equal(t.history.length, 0);
+});
+
+test('kopia zapasowa: pomija cache, przywraca, odrzuca obce archiwum', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'bak-'));
+  const from = path.join(dir, 'a'), to = path.join(dir, 'b'), file = path.join(dir, 'k.zip');
+  for (const d of ['playlists', 'audio-cache', 'bin']) await mkdir(path.join(from, d), { recursive: true });
+  const playlist = { version: 1, id: 'p1', name: 'Zażółć', createdAt: 1, updatedAt: 1, tracks: [] };
+  await writeFile(path.join(from, 'playlists', 'p1.json'), JSON.stringify(playlist));
+  await writeFile(path.join(from, 'audio-cache', 'x.m4a'), 'audio');
+  await writeFile(path.join(from, 'update-settings.json'), '{"genericUrl":"https://obcy.example","autoUpdateYtDlp":false}');
+  await createBackup(from, file, { 'cues:x': '[1]' }, '1.4.0');
+  const backup = await readBackup(file);
+  assert.deepEqual(backup.files.map((f) => f.name).sort(), ['playlists/p1.json', 'update-settings.json']);
+  assert.equal(backup.summary.playlists, 1);
+  assert.equal(backup.localStorage['cues:x'], '[1]');
+  await mkdir(to, { recursive: true });
+  await restoreBackup(to, backup);
+  assert.equal(JSON.parse(await readFile(path.join(to, 'playlists', 'p1.json'), 'utf8')).name, 'Zażółć');
+  assert.equal(JSON.parse(await readFile(path.join(to, 'update-settings.json'), 'utf8')).genericUrl, '');
+  await stat(path.join(to, 'backup-before-restore.zip'));
+  await writeFile(file, zip([{ name: '../zlo.json', data: Buffer.from('{}') }]));
+  await assert.rejects(readBackup(file), /nie jest kopia/);
+  await rm(dir, { recursive: true, force: true });
 });

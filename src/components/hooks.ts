@@ -26,8 +26,12 @@ export const usePlaying = () => useSyncExternalStore(engine.subscribe, () =>
 
 export const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-/** Czy deck jest chroniony (Load Lock włączony i gra). Przerysowuje przy zmianie ustawienia; granie śledzi usePlaying. */
-export function useLoadLock() {
+export function usePrefs() {
   useSyncExternalStore(prefs.subscribe, prefs.getVersion);
-  return engine.loadLock;
+  return prefs.values;
+}
+
+/** Czy Load Lock jest włączony. Przerysowuje przy zmianie ustawienia; granie śledzi usePlaying. */
+export function useLoadLock() {
+  return usePrefs().loadLock;
 }

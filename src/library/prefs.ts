@@ -1,7 +1,9 @@
 // Preferencje zapisywane w userData/preferences.json.
 import { engine } from '../audio/AudioEngine';
+import type { Preferences } from '../../shared/types';
 
-class Preferences {
+class PreferenceStore {
+  values: Preferences = { loadLock: true, autoGain: true, autoCue: 'silence' };
   version = 0;
   private listeners = new Set<() => void>();
   subscribe = (fn: () => void) => {
@@ -9,18 +11,20 @@ class Preferences {
     return () => void this.listeners.delete(fn);
   };
   getVersion = () => this.version;
-  private apply(loadLock: boolean) {
-    engine.loadLock = loadLock;
+  private apply(patch: Partial<Preferences>) {
+    this.values = { ...this.values, ...patch };
+    engine.loadLock = this.values.loadLock;
+    engine.autoCue = this.values.autoCue;
+    engine.setAutoGain(this.values.autoGain);
     this.version++;
     this.listeners.forEach((l) => l());
   }
   async load() {
-    const saved = await window.dj.loadPreferences();
-    if (saved) this.apply(saved.loadLock !== false);
+    this.apply((await window.dj.loadPreferences()) ?? {});
   }
-  setLoadLock(on: boolean) {
-    this.apply(on);
-    void window.dj.savePreferences({ loadLock: on });
+  set(patch: Partial<Preferences>) {
+    this.apply(patch);
+    void window.dj.savePreferences(this.values);
   }
 }
-export const prefs = new Preferences();
+export const prefs = new PreferenceStore();

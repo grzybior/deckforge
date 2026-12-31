@@ -50,6 +50,10 @@ const api: DjApi = {
 
   loadPreferences: () => invoke('prefs:load'),
   savePreferences: (p) => invoke('prefs:save', p),
+  exportSetlist: (entries) => invoke('setlist:export', entries),
+  backupCreate: (storage) => invoke('backup:create', storage),
+  backupRestore: () => invoke('backup:restore'),
+  relaunch: () => invoke('app:relaunch'),
   loadKeyboard: () => invoke('keyboard:load'),
   saveKeyboard: (c) => invoke('keyboard:save', c),
   loadOutput: () => invoke('output:load'),

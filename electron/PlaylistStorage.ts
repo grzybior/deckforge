@@ -41,6 +41,9 @@ export function sanitizeTrack(v: unknown): TrackMetadata | null {
       .filter((l) => l && num(l.start) !== null && num(l.end) !== null && l.end > l.start)
       .slice(0, 8).map((l) => ({ start: l.start, end: l.end, beats: num(l.beats) })),
     analyzedAt: num(t.analyzedAt),
+    ...(t.loudnessDb !== undefined ? { loudnessDb: num(t.loudnessDb), autoGainDb: num(t.autoGainDb) ?? 0 } : {}),
+    ...(num(t.firstSoundTime) !== null ? { firstSoundTime: t.firstSoundTime } : {}),
+    ...(num(t.autoCueTime) !== null ? { autoCueTime: t.autoCueTime } : {}),
   };
 }
 

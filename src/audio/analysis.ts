@@ -1,9 +1,10 @@
 // Czyste funkcje DSP (uruchamiane w Web Workerze, testowane w Node).
 import { analyzeKey, type TrackKey } from './KeyAnalyzer';
+import { levels, type Levels } from './AudioAnalyzer';
 export const BINS_PER_SEC = 150;
 
 export interface Waveform { binsPerSec: number; peak: Uint8Array; low: Uint8Array; mid: Uint8Array; high: Uint8Array }
-export interface Analysis { wave: Waveform; bpm: number | null; beatOffset: number; key: TrackKey | null }
+export interface Analysis extends Partial<Levels> { wave: Waveform; bpm: number | null; beatOffset: number; key: TrackKey | null }
 
 export function waveform(x: Float32Array, sr: number): Waveform {
   const n = Math.ceil((x.length / sr) * BINS_PER_SEC);
@@ -106,5 +107,6 @@ export function findDownbeat(wave: Waveform, bpm: number, offset: number): numbe
 export function analyse(x: Float32Array, sr: number): Analysis {
   const { bpm, offset } = detectBpm(x, sr);
   const wave = waveform(x, sr);
-  return { wave, bpm, beatOffset: bpm ? findDownbeat(wave, bpm, offset) : offset, key: analyzeKey(x, sr) };
+  const beatOffset = bpm ? findDownbeat(wave, bpm, offset) : offset;
+  return { wave, bpm, beatOffset, key: analyzeKey(x, sr), ...levels(x, sr, bpm, beatOffset) };
 }

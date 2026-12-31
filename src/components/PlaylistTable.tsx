@@ -139,6 +139,8 @@ export const PlaylistTable = memo(function PlaylistTable({ load, notify }: Props
           <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={hideDead} onChange={(e) => setHideDead(e.target.checked)} /> Pomijaj 🔴</label>
           <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={hidePlayed} onChange={(e) => setHidePlayed(e.target.checked)} /> Ukryj zagrane</label>
           <button className="btn" disabled={!played.size} onClick={() => session.clear()}>Wyczyść historię sesji</button>
+          <button className="btn" disabled={!session.history.length} title="Zapisz tracklistę tej sesji (.txt, .csv, .json)"
+            onClick={() => void window.dj.exportSetlist(session.history).then((p) => p && notify(`Zapisano: ${p}`)).catch(fail(notify))}>Eksportuj setlistę…</button>
           {sort && (
             <button className="btn" disabled={progress.running} onClick={() => {
               if (!window.confirm('Zapisać tę kolejność w playliście? Poprzednia zostanie zastąpiona.')) return;

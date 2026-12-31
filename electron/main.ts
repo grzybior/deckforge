@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, net, protocol, session, type IpcMainInvokeEvent } from 'electron';
 import { existsSync } from 'node:fs';
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { YtDlp } from './ytdlp';
@@ -9,6 +9,8 @@ import { Updater } from './Updater';
 import { AUDIO_RE, PlaylistStorage } from './PlaylistStorage';
 import { readJson, writeJson } from './jsonStore';
 import { migrateLegacyUserData } from './migrate';
+import { formatSetlist, sanitizeEntries, type SetlistFormat } from './SetlistExporter';
+import { createBackup, readBackup, restoreBackup } from './BackupManager';
 import type { KeyboardConfig, LocalFile, MidiMapping, OutputSettings, PlaylistFile, Preferences, SearchSource, UpdateSettings } from '../shared/types';
 
 const DEV_URL = app.isPackaged ? undefined : process.env.VITE_DEV_SERVER_URL;
@@ -174,7 +176,60 @@ async function registerIpc() {
   });
 
   handle('prefs:load', () => readJson<Preferences>(file('preferences.json')));
-  handle('prefs:save', (_e, p: Preferences) => writeJson(file('preferences.json'), { loadLock: p.loadLock !== false }, 1_000));
+  handle('prefs:save', (_e, p: Preferences) => writeJson(file('preferences.json'), {
+    loadLock: p.loadLock !== false, autoGain: p.autoGain !== false, autoCue: ['off', 'beat'].includes(p.autoCue) ? p.autoCue : 'silence',
+  }, 1_000));
+
+  const today = () => new Date().toLocaleDateString('sv-SE'); // RRRR-MM-DD w czasie lokalnym
+  handle('setlist:export', async (_e, raw: unknown) => {
+    const entries = sanitizeEntries(raw);
+    const r = await dialog.showSaveDialog(win!, {
+      title: 'Eksportuj setlistę', defaultPath: `setlista-${today()}.txt`,
+      filters: [
+        { name: 'Tracklista (.txt)', extensions: ['txt'] },
+        { name: 'Excel (.csv)', extensions: ['csv'] },
+        { name: 'Dane sesji (.json)', extensions: ['json'] },
+      ],
+    });
+    if (r.canceled || !r.filePath) return null;
+    const format = (/\.(csv|json)$/i.exec(r.filePath)?.[1].toLowerCase() ?? 'txt') as SetlistFormat;
+    await writeFile(r.filePath, formatSetlist(entries, format), 'utf8');
+    return r.filePath;
+  });
+
+  const zipFilters = [{ name: 'Kopia deckYT', extensions: ['zip'] }];
+  handle('backup:create', async (_e, storage: Record<string, string>) => {
+    const r = await dialog.showSaveDialog(win!, { title: 'Utwórz kopię zapasową', defaultPath: `deckYT-kopia-${today()}.zip`, filters: zipFilters });
+    if (r.canceled || !r.filePath) return null;
+    await createBackup(data, r.filePath, storage, app.getVersion());
+    return r.filePath;
+  });
+  handle('backup:restore', async () => {
+    const r = await dialog.showOpenDialog(win!, { title: 'Przywróć z kopii zapasowej', properties: ['openFile'], filters: zipFilters });
+    if (r.canceled) return null;
+    const backup = await readBackup(r.filePaths[0]);
+    const s = backup.summary;
+    const answer = await dialog.showMessageBox(win!, {
+      type: 'warning', buttons: ['Anuluj', 'Przywróć i uruchom ponownie'], defaultId: 0, cancelId: 0,
+      message: 'Przywrócić dane z kopii?',
+      detail: [
+        `Kopia z: ${s.createdAt ? new Date(s.createdAt).toLocaleString('pl-PL') : '?'}`,
+        `Playlisty: ${s.playlists} (utworów: ${s.tracks})`,
+        `Ustawienia: ${s.settings.join(', ') || 'brak'}`,
+        `Hot cue i siatki: ${Object.keys(backup.localStorage).length}`,
+        '',
+        'Pliki o tych samych nazwach zostaną nadpisane, pozostałe playlisty zostaną. Odtwarzanie zostanie przerwane.',
+      ].join('\n'),
+    });
+    if (answer.response !== 1) return null;
+    await restoreBackup(data, backup);
+    return { localStorage: backup.localStorage };
+  });
+  handle('app:relaunch', () => {
+    session.defaultSession.flushStorageData();
+    app.relaunch();
+    setTimeout(() => app.quit(), 300);
+  });
   handle('keyboard:load', () => readJson<KeyboardConfig>(file('keyboard-bindings.json')));
   handle('keyboard:save', (_e, c: KeyboardConfig) => writeJson(file('keyboard-bindings.json'), c, 100_000));
   handle('output:load', () => readJson<OutputSettings>(file('audio-output.json')));

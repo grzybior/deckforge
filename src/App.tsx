@@ -40,7 +40,10 @@ export default function App() {
     clock.current = now;
     for (const d of DECKS) {
       const st = audio.decks[d];
-      session.tick(d, st.key, st.playing, st.duration, dt);
+      session.tick(d, st.key, st.playing, st.duration, dt, audio.loadId(d), () => {
+        const bpm = audio.currentBpm(d);
+        return { title: st.title, artist: st.artist, bpm: bpm === null ? null : Math.round(bpm * 10) / 10, camelot: st.musicalKey?.camelot ?? null };
+      });
     }
   });
 

@@ -1,10 +1,10 @@
 import { memo } from 'react';
-import { useLoadLock, useMidi } from './hooks';
+import { usePrefs, useMidi } from './hooks';
 import { prefs } from '../library/prefs';
 import { useUpdates } from './updates';
 import { midi } from '../midi/MidiManager';
 
-export type SettingsTab = 'Audio / Wyjścia' | 'Klawiatura' | 'MIDI' | 'Aktualizacje';
+export type SettingsTab = 'Audio / Wyjścia' | 'Klawiatura' | 'MIDI' | 'Odtwarzanie' | 'Biblioteka / Dane' | 'Aktualizacje';
 interface Props { full: boolean; learn: boolean; toggleFull: () => void; toggleLearn: () => void; openSettings: (tab: SettingsTab) => void }
 
 const ICONS = {
@@ -20,7 +20,7 @@ const Dot = ({ color }: { color: string }) => <span className={`h-1.5 w-1.5 roun
 
 export const TopBar = memo(function TopBar({ full, learn, toggleFull, toggleLearn, openSettings }: Props) {
   useMidi();
-  const locked = useLoadLock();
+  const { loadLock: locked, autoGain } = usePrefs();
   const { ytdlp } = useUpdates();
   const busy = ['checking', 'downloading', 'verifying'].includes(ytdlp.phase);
   const button = 'btn flex items-center gap-1.5';
@@ -42,7 +42,9 @@ export const TopBar = memo(function TopBar({ full, learn, toggleFull, toggleLear
       </div>
       <nav className="flex justify-end gap-1">
         <button className={`${button} ${locked ? 'btn-on' : ''}`} aria-pressed={locked} title="Chroń grający deck przed załadowaniem nowego utworu"
-          onClick={(e) => { e.currentTarget.blur(); prefs.setLoadLock(!locked); }}>{locked ? '🔒' : '🔓'} Load Lock</button>
+          onClick={(e) => { e.currentTarget.blur(); prefs.set({ loadLock: !locked }); }}>{locked ? '🔒' : '🔓'} Load Lock</button>
+        <button className={`${button} ${autoGain ? 'btn-on' : ''}`} aria-pressed={autoGain} title="Wyrównywanie głośności utworów"
+          onClick={(e) => { e.currentTarget.blur(); prefs.set({ autoGain: !autoGain }); }}>Auto-Gain</button>
         <button className={button} title="Skrót: Tab" onClick={(e) => { e.currentTarget.blur(); toggleFull(); }}><Icon name="expand" />{full ? 'Pokaż decki' : 'Powiększ playlistę'}</button>
         <button className={button} onClick={() => openSettings('Audio / Wyjścia')}><Icon name="audio" />Audio / Wyjścia</button>
         <button className={button} onClick={() => openSettings('Klawiatura')}><Icon name="keys" />Klawiatura</button>

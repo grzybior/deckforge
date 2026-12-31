@@ -3,24 +3,27 @@ import { midi } from '../midi/MidiManager';
 import { AudioRoutingPanel } from './AudioRoutingPanel';
 import { KeyboardSettingsPanel } from './KeyboardSettingsPanel';
 import { UpdatePanel } from './UpdatePanel';
+import { LibrarySettingsPanel, PlaybackSettingsPanel } from './LibrarySettingsPanel';
 import { useMidi } from './hooks';
 
 import type { SettingsTab } from './TopBar';
 
-const TABS: SettingsTab[] = ['Audio / Wyjścia', 'Klawiatura', 'MIDI', 'Aktualizacje'];
+const TABS: SettingsTab[] = ['Audio / Wyjścia', 'Klawiatura', 'MIDI', 'Odtwarzanie', 'Biblioteka / Dane', 'Aktualizacje'];
 
 export function Settings({ initial, onClose }: { initial: SettingsTab; onClose: () => void }) {
   useMidi();
   const [tab, setTab] = useState<SettingsTab>(initial);
   return (
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/70" onClick={onClose}>
-      <div className={`${tab === 'Klawiatura' ? 'w-[58rem]' : 'w-[36rem]'} max-h-[90vh] space-y-3 overflow-y-auto rounded-xl border border-line bg-elevated p-4 shadow-2xl text-sm`} onClick={(e) => e.stopPropagation()}>
-        <div className="flex gap-1">
+      <div className={`${tab === 'Klawiatura' ? 'w-[58rem]' : 'w-[44rem]'} max-h-[90vh] space-y-3 overflow-y-auto rounded-xl border border-line bg-elevated p-4 shadow-2xl text-sm`} onClick={(e) => e.stopPropagation()}>
+        <div className="flex flex-wrap gap-1">
           {TABS.map((t) => <button key={t} className={`btn ${tab === t ? 'btn-on' : ''}`} onClick={() => setTab(t)}>{t}</button>)}
           <button className="btn ml-auto" onClick={onClose}>Zamknij</button>
         </div>
         {tab === 'Audio / Wyjścia' && <AudioRoutingPanel />}
         {tab === 'Klawiatura' && <KeyboardSettingsPanel />}
+        {tab === 'Odtwarzanie' && <PlaybackSettingsPanel />}
+        {tab === 'Biblioteka / Dane' && <LibrarySettingsPanel />}
         {tab === 'Aktualizacje' && <UpdatePanel />}
         {tab === 'MIDI' && (
           <div className="space-y-2">

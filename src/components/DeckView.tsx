@@ -60,6 +60,9 @@ export const DeckView = memo(function DeckView({ deck, onDropFile, onDropSample 
               }} />
             <span className="text-xs text-zinc-500" title={st.bpmLocked ? 'BPM poprawione ręcznie' : ''}>{st.bpmLocked ? '🔒' : 'BPM'}</span>
             <Btn control={`${deck}.bpmDouble`} className="!px-1">x2</Btn>
+            {engine.autoGain && st.autoGainDb !== null && st.loaded && (
+              <span className="text-[0.65rem] tabular-nums text-zinc-500" title="Korekcja Auto-Gain">AG {st.autoGainDb > 0 ? '+' : ''}{st.autoGainDb.toFixed(1)}</span>
+            )}
           </div>
           <div className="flex items-center justify-end gap-1 text-xs text-zinc-400">{st.musicalKey?.name}<KeyBadge value={st.musicalKey} /></div>
         </div>
