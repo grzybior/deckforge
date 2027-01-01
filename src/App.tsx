@@ -19,6 +19,8 @@ import { TransportBar } from './components/TransportBar';
 import { engine as audio, DECKS } from './audio/AudioEngine';
 import { session } from './library/session';
 import { uiHooks } from './actions';
+import { automix, automixUi } from './automix/automix';
+import { recorder } from './recording/RecorderManager';
 
 export default function App() {
   const [items, setItems] = useState<LocalItem[]>([]);
@@ -53,15 +55,22 @@ export default function App() {
     setItems((old) => [...old, ...audio.filter((a) => !old.some((o) => o.key === a.key))]);
   }, []);
 
-  const load = useCallback(async (deck: DeckId, make: () => Promise<TrackSource>) => {
+  const load = useCallback(async (deck: DeckId, make: () => Promise<TrackSource>): Promise<boolean> => {
     try {
       if (engine.isLocked(deck)) throw new DeckLocked(deck); // zanim cokolwiek pobierzemy
       await engine.load(deck, await make());
+      return true;
     } catch (e) {
       if (e instanceof DeckLocked) flashDeck(e.deck);
       notify(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e));
+      return false;
     }
   }, [notify]);
+
+  automixUi.load = load;
+  automixUi.notify = notify;
+  uiHooks.record = () => void recorder.toggle();
+  uiHooks.automix = () => automix.setEnabled(!automix.enabled);
 
   // przeciągnięty plik: proces główny rejestruje ścieżkę, dzięki temu można ją zapisać w playliście
   const dropFiles = useCallback(async (files: File[]) => {
@@ -94,6 +103,8 @@ export default function App() {
   }, [notify]);
   useEffect(() => {
     engine.onError = notify;
+    recorder.onNotice = notify;
+    const stopFinalize = window.dj.onRecordFinalize(() => void recorder.stop());
     library.onError = notify;
     outputs.onNotice = notify;
     const detachKeyboard = keyboard.attach();
@@ -114,6 +125,7 @@ export default function App() {
       window.removeEventListener('drop', stopDrop);
       midi.stop();
       detachKeyboard();
+      stopFinalize();
       stopOutputs?.();
     };
   }, [notify]);

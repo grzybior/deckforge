@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { prefs } from '../library/prefs';
 import { makeBackup, restoreFromBackup } from '../library/backup';
 import { usePrefs } from './hooks';
-import type { AutoCueMode } from '../../shared/types';
+import type { AutoCueMode, KeyLockQuality } from '../../shared/types';
 
 const message = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
@@ -17,6 +17,13 @@ export function PlaybackSettingsPanel() {
           <option value="off">Wyłączony</option>
           <option value="silence">Koniec ciszy</option>
           <option value="beat">Beat 1</option>
+        </select>
+      </label>
+      <label className="flex items-center gap-2">Jakość Key Lock
+        <select className="btn" value={values.keyLockQuality} onChange={(e) => prefs.set({ keyLockQuality: e.target.value as KeyLockQuality })}>
+          <option value="eco">Oszczędna (słabszy laptop)</option>
+          <option value="normal">Normalna</option>
+          <option value="high">Wysoka</option>
         </select>
       </label>
       <label className="flex items-center gap-2"><input type="checkbox" checked={values.loadLock} onChange={(e) => prefs.set({ loadLock: e.target.checked })} />

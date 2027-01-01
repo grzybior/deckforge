@@ -3,12 +3,13 @@ import { midi } from '../midi/MidiManager';
 import { AudioRoutingPanel } from './AudioRoutingPanel';
 import { KeyboardSettingsPanel } from './KeyboardSettingsPanel';
 import { UpdatePanel } from './UpdatePanel';
+import { AutomixSettingsPanel, RecordingSettingsPanel } from './MixSettingsPanels';
 import { LibrarySettingsPanel, PlaybackSettingsPanel } from './LibrarySettingsPanel';
 import { useMidi } from './hooks';
 
 import type { SettingsTab } from './TopBar';
 
-const TABS: SettingsTab[] = ['Audio / Wyjścia', 'Klawiatura', 'MIDI', 'Odtwarzanie', 'Biblioteka / Dane', 'Aktualizacje'];
+const TABS: SettingsTab[] = ['Audio / Wyjścia', 'Klawiatura', 'MIDI', 'Odtwarzanie', 'Automix', 'Nagrywanie', 'Biblioteka / Dane', 'Aktualizacje'];
 
 export function Settings({ initial, onClose }: { initial: SettingsTab; onClose: () => void }) {
   useMidi();
@@ -23,6 +24,8 @@ export function Settings({ initial, onClose }: { initial: SettingsTab; onClose: 
         {tab === 'Audio / Wyjścia' && <AudioRoutingPanel />}
         {tab === 'Klawiatura' && <KeyboardSettingsPanel />}
         {tab === 'Odtwarzanie' && <PlaybackSettingsPanel />}
+        {tab === 'Automix' && <AutomixSettingsPanel />}
+        {tab === 'Nagrywanie' && <RecordingSettingsPanel />}
         {tab === 'Biblioteka / Dane' && <LibrarySettingsPanel />}
         {tab === 'Aktualizacje' && <UpdatePanel />}
         {tab === 'MIDI' && (

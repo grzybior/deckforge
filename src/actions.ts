@@ -13,7 +13,7 @@ export function controlKind(control: string): ControlKind {
 
 type Handler = (e: ControlEvent) => void;
 const registry = new Map<string, Handler>();
-export const uiHooks = { load: (_d: DeckId) => {}, scroll: (_delta: number) => {}, toggleLibrary: () => {} };
+export const uiHooks = { userCrossfader: (_v: number) => {}, record: () => {}, automix: () => {}, load: (_d: DeckId) => {}, scroll: (_delta: number) => {}, toggleLibrary: () => {} };
 
 const press = (fn: () => void): Handler => (e) => { if (e.pressed) fn(); };
 const scratchTimers: Partial<Record<DeckId, number>> = {};
@@ -23,6 +23,9 @@ for (const d of DECKS) {
   add('play', press(() => engine.togglePlay(d)));
   add('cue', (e) => engine.cue(d, e.pressed));
   add('sync', press(() => engine.sync(d)));
+  add('quantize', press(() => engine.toggleQuantize(d)));
+  add('beatJumpBack', press(() => engine.beatJump(d, -4)));
+  add('beatJumpFwd', press(() => engine.beatJump(d, 4)));
   add('pitch', (e) => engine.setPitch(d, e.value * 2 - 1));
   add('pitchRange', press(() => engine.cyclePitchRange(d)));
   add('bendDown', (e) => engine.bend(d, e.pressed ? -0.04 : 0));
@@ -103,9 +106,15 @@ for (const d of DECKS) {
     ch(`kill_${b}`, press(() => engine.updateMix((m) => { m.channels[d].kill[b] = !m.channels[d].kill[b]; })));
   }
 }
-for (const k of ['crossfader', 'master', 'cueMix', 'hpVol', 'resonance'] as const) {
+for (const k of ['master', 'cueMix', 'hpVol', 'resonance'] as const) {
   registry.set(`mixer.${k}`, (e) => engine.tweakMix((m) => { m[k] = e.value; }));
 }
+registry.set('mixer.crossfader', (e) => {
+  uiHooks.userCrossfader(e.value); // przed zmianą: Automix porównuje ze swoją pozycją
+  engine.tweakMix((m) => { m.crossfader = e.value; });
+});
+registry.set('mixer.record', press(() => uiHooks.record()));
+registry.set('mixer.automix', press(() => uiHooks.automix()));
 registry.set('mixer.shift', (e) => engine.setShift(e.pressed));
 registry.set('mixer.vinyl', press(() => {
   const on = !engine.decks.a.scratchMode;

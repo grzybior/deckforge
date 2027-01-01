@@ -67,6 +67,12 @@ export function firstSound(mono: Float32Array, sr: number): number {
   return 0;
 }
 
+/** Ostatnia słyszalna próbka (koniec dźwięku dla Automixu). */
+export function lastSound(mono: Float32Array, sr: number): number {
+  for (let i = mono.length - 1; i >= 0; i--) if (Math.abs(mono[i]) > SILENCE) return (i + 1) / sr;
+  return mono.length / sr;
+}
+
 /** Pierwszy punkt siatki beatów nie wcześniejszy niż koniec ciszy. */
 export function beatOne(sound: number, bpm: number, offset: number): number {
   const beat = 60 / bpm;

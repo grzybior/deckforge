@@ -107,7 +107,13 @@ export interface MidiMapping {
 }
 
 export type AutoCueMode = 'off' | 'silence' | 'beat';
-export interface Preferences { loadLock: boolean; autoGain: boolean; autoCue: AutoCueMode }
+export type KeyLockQuality = 'eco' | 'normal' | 'high';
+export type RecordFormat = 'mp3' | 'wav';
+export interface AutomixSettings { duration: number; lead: number; autoSync: boolean; loopList: boolean }
+export interface Preferences {
+  loadLock: boolean; autoGain: boolean; autoCue: AutoCueMode;
+  keyLockQuality: KeyLockQuality; recordFormat: RecordFormat; automix: AutomixSettings;
+}
 export interface SessionTrackEntry {
   playedAt: string; // HH:MM:SS
   offsetFromSessionStart: string; // HH:MM:SS
@@ -163,6 +169,12 @@ export interface DjApi {
   backupCreate(localStorage: Record<string, string>): Promise<string | null>;
   backupRestore(): Promise<{ localStorage: Record<string, string> } | null>;
   relaunch(): Promise<void>;
+  recordDir(): Promise<string>;
+  pickRecordDir(): Promise<string>;
+  recordStart(format: RecordFormat, sampleRate: number): Promise<string>;
+  recordChunk(bytes: Uint8Array): Promise<void>;
+  recordStop(): Promise<string | null>;
+  onRecordFinalize(cb: () => void): () => void;
   loadKeyboard(): Promise<KeyboardConfig | null>;
   saveKeyboard(c: KeyboardConfig): Promise<void>;
   loadOutput(): Promise<OutputSettings | null>;

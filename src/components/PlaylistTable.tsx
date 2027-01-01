@@ -6,12 +6,14 @@ import { light, newTrack, parseKey, trackKey, type Light } from '../library/trac
 import { session } from '../library/session';
 import { nextSort, sortTracks, type Sort, type SortColumn } from '../library/sort';
 import { uiHooks } from '../actions';
+import { automixUi } from '../automix/automix';
+import { AutomixButton } from './AutomixButton';
 import { KeyBadge } from './KeyBadge';
 import { LoadButtons } from './LoadButtons';
 import { fmtTime, useLibrary, usePlaying, useSession } from './hooks';
 import type { TrackMetadata } from '../../shared/types';
 
-interface Props { load: (deck: DeckId, make: () => Promise<TrackSource>) => Promise<void>; notify: (m: string) => void }
+interface Props { load: (deck: DeckId, make: () => Promise<TrackSource>) => Promise<unknown>; notify: (m: string) => void }
 const DOT: Record<Light, string> = { green: '🟢', yellow: '🟡', red: '🔴' };
 const LABEL: Record<Light, string> = { green: 'Gotowy', yellow: 'Do analizy', red: 'Niedostępny' };
 const fail = (notify: Props['notify']) => (e: Error) => notify(e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
@@ -65,6 +67,7 @@ export const PlaylistTable = memo(function PlaylistTable({ load, notify }: Props
     if (t.status === 'unavailable') return notify(`Utwór niedostępny: ${t.errorReason}`);
     void load(deck, () => sourceOf(t));
   };
+  automixUi.order = rows.map((t) => t.id);
   uiHooks.load = (deck) => { if (rows[current]) loadTrack(deck, rows[current]); };
   uiHooks.scroll = (d) => {
     let next = current;
@@ -118,7 +121,7 @@ export const PlaylistTable = memo(function PlaylistTable({ load, notify }: Props
         )}
       </div>
       {playlist && (
-        <div className="flex items-center gap-2 border-b border-subtle px-2 py-1">
+        <div className="flex flex-wrap items-center gap-2 border-b border-subtle px-2 py-1">
           {progress.running
             ? <button className="btn !border-warn" onClick={() => library.stopScan()}>Zatrzymaj</button>
             : <button className="btn btn-on" onClick={() => void library.scan(force).catch(fail(notify))}>Skanuj playlistę</button>}
@@ -132,6 +135,7 @@ export const PlaylistTable = memo(function PlaylistTable({ load, notify }: Props
               {progress.message && <span className="truncate text-deck-b">{progress.message}</span>}
             </div>
           )}
+          <AutomixButton />
           <span className="ml-auto" />
           {(['all', 'green', 'yellow', 'red'] as const).map((f) => (
             <button key={f} className={`btn ${filter === f ? 'btn-on' : ''}`} onClick={() => setFilter(f)}>{f === 'all' ? 'Wszystkie' : `${DOT[f]} ${LABEL[f]}`}</button>

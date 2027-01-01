@@ -24,6 +24,7 @@ export function runAction(id: string, pressed: boolean, step: number) {
     const value = engine.mix.channels[group as 'a' | 'b'][band] + (eq[2] === 'Up' ? step : -step);
     return dispatch(`mixer.${group}.${band}`, { value: clamp(Math.round(value * 1000) / 1000) });
   }
+  if (name === 'record' || name === 'automix') return dispatch(id, { pressed });
   if (group === 'mixer') {
     return pressed ? dispatch('mixer.crossfader', { value: clamp(engine.mix.crossfader + (name === 'left' ? -step : step)) }) : undefined;
   }
@@ -36,7 +37,7 @@ export function runAction(id: string, pressed: boolean, step: number) {
 /** Akcje dodane w nowszych wersjach: dopisz domyślny skrót, jeśli akcji nigdy nie zapisano i klawisz jest wolny. */
 export function addNewDefaults(bindings: Record<string, string>) {
   if (!Object.keys(bindings).length) return;
-  for (const id of ['view.library', 'library.loadA', 'library.loadB']) {
+  for (const id of ['view.library', 'library.loadA', 'library.loadB', 'mixer.record', 'mixer.automix']) {
     if (!(id in bindings) && !Object.values(bindings).includes(DEFAULT_BINDINGS[id])) bindings[id] = DEFAULT_BINDINGS[id];
   }
 }

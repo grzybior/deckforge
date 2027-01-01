@@ -74,8 +74,15 @@ export const DeckView = memo(function DeckView({ deck, onDropFile, onDropSample 
         <div className="flex flex-col gap-0.5">
           <Btn control={`${deck}.scratchMode`} active={st.scratchMode}>SCRATCH</Btn>
           <Btn control={`${deck}.tap`}>TAP</Btn>
-          <Btn control={`${deck}.sync`} active={st.synced}>SYNC</Btn>
+          <div className="flex gap-0.5">
+            <Btn control={`${deck}.sync`} active={st.synced} className="flex-1">SYNC</Btn>
+            <Btn control={`${deck}.quantize`} active={st.quantize} className="!px-2">Q</Btn>
+          </div>
           <Btn control={`${deck}.keyLock`} active={st.keyLock}>KEY LOCK</Btn>
+          <div className="flex gap-0.5">
+            <Btn control={`${deck}.beatJumpBack`} className="flex-1 !px-1">◀ 4</Btn>
+            <Btn control={`${deck}.beatJumpFwd`} className="flex-1 !px-1">4 ▶</Btn>
+          </div>
         </div>
         <div className="flex h-full min-h-0 justify-center"><JogWheel deck={deck} /></div>
         <div className="flex h-full flex-col items-center gap-1">

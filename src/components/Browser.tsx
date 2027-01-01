@@ -26,7 +26,7 @@ interface Props {
   items: LocalItem[];
   addItems: (i: LocalItem[]) => void;
   dropFiles: (files: File[]) => Promise<LocalItem[]>;
-  load: (deck: DeckId, make: () => Promise<TrackSource>) => Promise<void>;
+  load: (deck: DeckId, make: () => Promise<TrackSource>) => Promise<unknown>;
   notify: (msg: string) => void;
 }
 

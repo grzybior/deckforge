@@ -3,9 +3,13 @@ import { engine } from '../audio/AudioEngine';
 import type { Preferences } from '../../shared/types';
 
 class PreferenceStore {
-  values: Preferences = { loadLock: true, autoGain: true, autoCue: 'silence' };
+  values: Preferences = {
+    loadLock: true, autoGain: true, autoCue: 'silence', keyLockQuality: 'normal', recordFormat: 'mp3',
+    automix: { duration: 6, lead: 15, autoSync: false, loopList: false },
+  };
   version = 0;
   private listeners = new Set<() => void>();
+  private timer = 0;
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
     return () => void this.listeners.delete(fn);
@@ -15,6 +19,7 @@ class PreferenceStore {
     this.values = { ...this.values, ...patch };
     engine.loadLock = this.values.loadLock;
     engine.autoCue = this.values.autoCue;
+    engine.setKeyLockQuality(this.values.keyLockQuality);
     engine.setAutoGain(this.values.autoGain);
     this.version++;
     this.listeners.forEach((l) => l());
@@ -24,7 +29,8 @@ class PreferenceStore {
   }
   set(patch: Partial<Preferences>) {
     this.apply(patch);
-    void window.dj.savePreferences(this.values);
+    clearTimeout(this.timer); // suwaki zapisujemy dopiero po chwili spokoju
+    this.timer = window.setTimeout(() => void window.dj.savePreferences(this.values), 200);
   }
 }
 export const prefs = new PreferenceStore();

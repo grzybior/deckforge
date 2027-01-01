@@ -1,10 +1,12 @@
 import { memo } from 'react';
 import { usePrefs, useMidi } from './hooks';
 import { prefs } from '../library/prefs';
+import { RecButton } from './RecButton';
+import { AutomixButton } from './AutomixButton';
 import { useUpdates } from './updates';
 import { midi } from '../midi/MidiManager';
 
-export type SettingsTab = 'Audio / Wyjścia' | 'Klawiatura' | 'MIDI' | 'Odtwarzanie' | 'Biblioteka / Dane' | 'Aktualizacje';
+export type SettingsTab = 'Audio / Wyjścia' | 'Klawiatura' | 'MIDI' | 'Odtwarzanie' | 'Automix' | 'Nagrywanie' | 'Biblioteka / Dane' | 'Aktualizacje';
 interface Props { full: boolean; learn: boolean; toggleFull: () => void; toggleLearn: () => void; openSettings: (tab: SettingsTab) => void }
 
 const ICONS = {
@@ -40,14 +42,16 @@ export const TopBar = memo(function TopBar({ full, learn, toggleFull, toggleLear
           </>
         )}
       </div>
-      <nav className="flex justify-end gap-1">
+      <nav className="flex justify-end gap-1 whitespace-nowrap">
+        <RecButton />
+        <AutomixButton />
         <button className={`${button} ${locked ? 'btn-on' : ''}`} aria-pressed={locked} title="Chroń grający deck przed załadowaniem nowego utworu"
           onClick={(e) => { e.currentTarget.blur(); prefs.set({ loadLock: !locked }); }}>{locked ? '🔒' : '🔓'} Load Lock</button>
         <button className={`${button} ${autoGain ? 'btn-on' : ''}`} aria-pressed={autoGain} title="Wyrównywanie głośności utworów"
           onClick={(e) => { e.currentTarget.blur(); prefs.set({ autoGain: !autoGain }); }}>Auto-Gain</button>
-        <button className={button} title="Skrót: Tab" onClick={(e) => { e.currentTarget.blur(); toggleFull(); }}><Icon name="expand" />{full ? 'Pokaż decki' : 'Powiększ playlistę'}</button>
-        <button className={button} onClick={() => openSettings('Audio / Wyjścia')}><Icon name="audio" />Audio / Wyjścia</button>
-        <button className={button} onClick={() => openSettings('Klawiatura')}><Icon name="keys" />Klawiatura</button>
+        <button className={button} title="Powiększ playlistę / pokaż decki (Tab)" onClick={(e) => { e.currentTarget.blur(); toggleFull(); }}><Icon name="expand" /><span className="max-[1700px]:hidden">{full ? 'Pokaż decki' : 'Powiększ playlistę'}</span></button>
+        <button className={button} title="Audio / Wyjścia" onClick={() => openSettings('Audio / Wyjścia')}><Icon name="audio" /><span className="max-[1700px]:hidden">Audio / Wyjścia</span></button>
+        <button className={button} title="Klawiatura" onClick={() => openSettings('Klawiatura')}><Icon name="keys" /><span className="max-[1700px]:hidden">Klawiatura</span></button>
         <button className={`${button} ${learn ? 'btn-on' : ''}`} onClick={toggleLearn}>MIDI Learn</button>
         <button className={button} onClick={() => openSettings('Aktualizacje')}><Icon name="gear" />Ustawienia</button>
       </nav>

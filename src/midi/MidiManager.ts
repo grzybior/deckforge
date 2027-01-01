@@ -1,4 +1,4 @@
-import { controlKind, dispatch, isControl } from '../actions';
+import { controlKind, dispatch, isControl, uiHooks } from '../actions';
 import { engine } from '../audio/AudioEngine';
 import { onFrame } from '../ui/frame';
 import { PAD_LOOPS, PAD_LOOPS_SHIFT } from '../audio/loops';
@@ -32,6 +32,7 @@ export function learnBinding(control: string, m: Msg): MidiBinding | null {
 /** Aktualna wartość (0..1) kontrolki w programie - potrzebna do soft takeover. */
 export function controlValue(control: string): number {
   const [a, b, c] = control.split('.');
+  if (b === 'crossfader') return engine.mix.crossfader;
   if (a === 'mixer') return engine.mix.channels[b as 'a' | 'b'][c as 'low' | 'filter'];
   return (engine.decks[a as 'a' | 'b'].pitch + 1) / 2;
 }
@@ -259,7 +260,11 @@ export class MidiManager {
   }
 
   private absolute(b: MidiBinding, v: number) {
-    if (b.takeover && !this.takeover(b.control, v)) return;
+    // ruch fizycznego crossfadera liczy się, nawet gdy soft takeover go jeszcze nie przepuszcza
+    if (b.takeover && !this.takeover(b.control, v)) {
+      if (b.control === 'mixer.crossfader') uiHooks.userCrossfader(v);
+      return;
+    }
     dispatch(b.control, { value: v });
   }
 

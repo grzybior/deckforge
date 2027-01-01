@@ -1,6 +1,10 @@
 // AudioWorklet decka: zmienna (także ujemna) prędkość, pętle, roll ze slipem, scratch i Key Lock (WSOLA).
-const HOP = 1024; // połowa ziarna WSOLA (~23 ms)
-const SEEK = 512; // zakres szukania najlepszego dopasowania
+// jakość Key Lock: hop = połowa ziarna, seek = zakres szukania, coarse = krok przeszukiwania, fine = doprecyzowanie
+const QUALITY = {
+  eco: { hop: 1024, seek: 384, coarse: 6, stride: 8, fine: false },
+  normal: { hop: 1024, seek: 512, coarse: 4, stride: 4, fine: true },
+  high: { hop: 1536, seek: 768, coarse: 4, stride: 2, fine: true },
+};
 const XFADE = 0.003; // s - mikro-przejście na szwie pętli
 
 class DeckProcessor extends AudioWorkletProcessor {
@@ -20,9 +24,22 @@ class DeckProcessor extends AudioWorkletProcessor {
     this.tick = 0;
     this.ola = null;
     this.xf = null;
-    this.fade = new Float32Array(HOP);
-    for (let i = 0; i < HOP; i++) this.fade[i] = 0.5 - 0.5 * Math.cos((Math.PI * i) / HOP);
+    this.setQuality('normal');
     this.port.onmessage = (e) => this.onMessage(e.data);
+  }
+
+  setQuality(name) {
+    this.q = QUALITY[name] || QUALITY.normal;
+    const hop = this.q.hop;
+    this.fade = new Float32Array(hop);
+    for (let i = 0; i < hop; i++) this.fade[i] = 0.5 - 0.5 * Math.cos((Math.PI * i) / hop);
+  }
+
+  /** Wyłącza rozciąganie bez trzasku: to, co właśnie słychać, wybrzmiewa pod nowym sygnałem. */
+  release() {
+    if (!this.ola) return;
+    this.xf = { ola: { ...this.ola }, k: 0 };
+    this.ola = null;
   }
 
   onMessage(m) {
@@ -52,7 +69,8 @@ class DeckProcessor extends AudioWorkletProcessor {
         this.roll = null;
         break;
       case 'rate': this.rate = m.rate; break;
-      case 'keyLock': this.keyLock = m.on; this.ola = null; break;
+      case 'keyLock': this.keyLock = m.on; break;
+      case 'quality': this.release(); this.setQuality(m.value); break;
       case 'loop':
         this.loop = m.loop ? { start: m.loop.start * sampleRate, end: m.loop.end * sampleRate } : null;
         if (this.loop && m.wrap && this.pos >= this.loop.end) {
@@ -79,9 +97,9 @@ class DeckProcessor extends AudioWorkletProcessor {
 
   /** Skok na szwie pętli: stary sygnał wybrzmiewa przez 3 ms pod nowym, więc nie ma trzasku. */
   jump(to) {
-    this.xf = { pos: this.pos, k: 0 };
+    if (this.ola) this.release();
+    else this.xf = { pos: this.pos, k: 0 };
     this.pos = to;
-    this.ola = null;
   }
 
   sample(c, pos) {
@@ -97,35 +115,45 @@ class DeckProcessor extends AudioWorkletProcessor {
 
   /** Szuka początku następnego ziarna najbardziej podobnego do naturalnej kontynuacji poprzedniego. */
   bestStart(nominal, tail) {
-    const s = this.ch[0];
-    let best = nominal, score = -Infinity;
-    for (let off = -SEEK; off <= SEEK; off += 4) {
-      const c = nominal + off;
-      if (c < 0 || c + HOP >= s.length) continue;
+    const { hop, seek, coarse, stride, fine } = this.q;
+    const left = this.ch[0], right = this.ch[1] || left;
+    const score = (c) => {
+      if (c < 0 || c + hop >= left.length) return -Infinity;
       let dot = 0, energy = 1e-9;
-      for (let i = 0; i < HOP; i += 4) {
-        const v = s[c + i];
-        dot += v * (s[tail + i] || 0);
+      for (let i = 0; i < hop; i += stride) {
+        const v = left[c + i] + right[c + i];
+        dot += v * ((left[tail + i] || 0) + (right[tail + i] || 0));
         energy += v * v;
       }
-      const r = dot / Math.sqrt(energy);
-      if (r > score) { score = r; best = c; }
-    }
+      return dot / Math.sqrt(energy);
+    };
+    let best = nominal, top = -Infinity;
+    const search = (from, to, step) => {
+      for (let c = from; c <= to; c += step) {
+        const r = score(c);
+        if (r > top) { top = r; best = c; }
+      }
+    };
+    search(nominal - seek, nominal + seek, coarse);
+    if (fine) search(best - coarse + 1, best + coarse - 1, 1);
     return best;
+  }
+
+  /** Próbka z nakładki dwóch ziaren - dokładnie to, co słychać w trybie Key Lock. */
+  grain(c, o) {
+    const s = this.ch[Math.min(c, this.ch.length - 1)];
+    const w = o.k < this.fade.length ? this.fade[o.k] : 1;
+    return (s[o.tail + o.k] || 0) * (1 - w) + (s[o.start + o.k] || 0) * w;
   }
 
   stretched(out, i, gain) {
     const o = this.ola;
-    if (o.k >= HOP) {
-      o.tail = o.start + HOP;
+    if (o.k >= this.q.hop) {
+      o.tail = o.start + this.q.hop;
       o.start = this.bestStart(Math.floor(this.pos), o.tail);
       o.k = 0;
     }
-    const w = this.fade[o.k];
-    for (let c = 0; c < out.length; c++) {
-      const s = this.ch[Math.min(c, this.ch.length - 1)];
-      out[c][i] = ((s[o.tail + o.k] || 0) * (1 - w) + (s[o.start + o.k] || 0) * w) * gain;
-    }
+    for (let c = 0; c < out.length; c++) out[c][i] = this.grain(c, o) * gain;
     o.k++;
   }
 
@@ -137,8 +165,12 @@ class DeckProcessor extends AudioWorkletProcessor {
     const x = this.xf;
     const w = ++x.k / (XFADE * sampleRate);
     if (w >= 1) { this.xf = null; return; }
-    for (let c = 0; c < out.length; c++) out[c][i] = out[c][i] * w + this.sample(c, x.pos) * gain * (1 - w);
-    x.pos += step;
+    for (let c = 0; c < out.length; c++) {
+      const old = x.ola ? this.grain(c, x.ola) : this.sample(c, x.pos);
+      out[c][i] = out[c][i] * w + old * gain * (1 - w);
+    }
+    if (x.ola) x.ola.k++;
+    else x.pos += step;
   }
 
   process(_inputs, outputs) {
@@ -166,7 +198,7 @@ class DeckProcessor extends AudioWorkletProcessor {
       if (lock && !this.ola) {
         const p = Math.floor(this.pos);
         this.ola = { start: p, tail: p, k: 0 };
-      } else if (!lock) this.ola = null;
+      } else if (!lock) this.release(); // 0% albo Key Lock wyłączony: pełne obejście
       if (gain > 0) {
         if (this.ola) this.stretched(out, i, gain);
         else this.resampled(out, i, gain);

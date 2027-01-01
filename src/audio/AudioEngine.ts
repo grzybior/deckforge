@@ -3,10 +3,10 @@ import { toMono, type TrackKey } from './KeyAnalyzer';
 import { BUILTIN_SAMPLES, makeSample } from './sampler';
 import { saveGrid, saveKey, readGrid } from './trackMeta';
 import { DEFAULT_OUTPUT } from './outputs';
-import { beatOne, firstSound, gainFor } from './AudioAnalyzer';
-import { MAX_BEATS, MIN_BEATS, loopStart, wrapPosition } from './loops';
+import { beatOne, firstSound, gainFor, lastSound } from './AudioAnalyzer';
+import { MAX_BEATS, MIN_BEATS, loopStart, quantizedJump, snapTime, wrapPosition } from './loops';
 import { compressWave, keyLabel, toHotCues } from '../library/track';
-import type { AutoCueMode, OutputSettings, SavedLoop, TrackMetadata } from '../../shared/types';
+import type { AutoCueMode, KeyLockQuality, OutputSettings, SavedLoop, TrackMetadata } from '../../shared/types';
 import { FxUnit, FX_VARIANTS, ROLL_BEATS, initialFx, type FxState } from './effects';
 
 export type DeckId = 'a' | 'b';
@@ -31,7 +31,7 @@ export interface DeckState {
   cuePoint: number; hotCues: (number | null)[]; loop: Loop | null; loopIn: number | null;
   scratchMode: boolean; synced: boolean; padMode: 'hotcue' | 'loop';
   fx: FxState; samples: string[]; samplePlaying: boolean[];
-  autoGainDb: number | null; firstSound: number;
+  autoGainDb: number | null; firstSound: number; soundEnd: number; quantize: boolean;
 }
 
 export interface MixState {
@@ -45,7 +45,7 @@ const initialDeck = (): DeckState => ({
   cuePoint: 0, hotCues: [null, null, null, null], loop: null, loopIn: null,
   scratchMode: true, synced: false, padMode: 'hotcue',
   fx: initialFx(), samples: [...BUILTIN_SAMPLES], samplePlaying: [false, false, false, false],
-  autoGainDb: null, firstSound: 0,
+  autoGainDb: null, firstSound: 0, soundEnd: 0, quantize: true,
 });
 
 const initialChannel = () => ({ trim: 0.5, low: 0.5, mid: 0.5, high: 0.5, filter: 0.5, fader: 1, pfl: false, kill: { low: false, mid: false, high: false } });
@@ -187,6 +187,7 @@ export class AudioEngine {
   private async setup() {
     const ctx = this.ctx;
     await ctx.audioWorklet.addModule(new URL('deck-processor.js', document.baseURI).href);
+    await ctx.audioWorklet.addModule(new URL('recorder-processor.js', document.baseURI).href);
     this.masterBus = new GainNode(ctx);
     this.masterGain = new GainNode(ctx);
     const limiter = new DynamicsCompressorNode(ctx, { threshold: -1, knee: 0, ratio: 20, attack: 0.002, release: 0.1 });
@@ -219,10 +220,23 @@ export class AudioEngine {
       node.port.onmessage = (e) => this.onPosition(id, e.data);
       node.connect(this.strips[id].autoGain);
       this.d[id].node = node;
+      node.port.postMessage({ type: 'quality', value: this.keyLockQuality });
     }
     for (const id of DECKS) this.sampleBuffers[id] = BUILTIN_SAMPLES.map((_, i) => makeSample(ctx, i));
     this.applyMix();
     await this.routeOutputs(this.output);
+  }
+
+  // ---------- nagrywanie ----------
+  /** Odczep za limiterem Mastera: to samo co w głośnikach, bez sygnału Cue/PFL. */
+  async createRecorderTap() {
+    await this.init();
+    const node = new AudioWorkletNode(this.ctx, 'recorder-processor', { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 2, channelCountMode: 'explicit' });
+    this.masterAnalyser.connect(node);
+    return node;
+  }
+  releaseRecorderTap(node: AudioWorkletNode) {
+    try { this.masterAnalyser.disconnect(node); } catch { /* już odłączony */ }
   }
 
   // ---------- wyjścia ----------
@@ -445,11 +459,12 @@ export class AudioEngine {
         title: src.title, artist: src.artist, key: src.key, loading: false, loaded: true,
         duration: buf.duration, hotCues,
         ...(meta && { wave: meta.wave, bpm: meta.bpm, beatOffset: meta.beatOffset, bpmLocked: meta.bpmLocked, musicalKey: meta.key, savedLoops: meta.savedLoops }), scratchMode: st.scratchMode, pitchRange: st.pitchRange, pitch: st.pitch, padMode: st.padMode,
-        fx: st.fx, keyLock: st.keyLock, samples: st.samples, samplePlaying: st.samplePlaying,
+        fx: st.fx, keyLock: st.keyLock, quantize: st.quantize, samples: st.samples, samplePlaying: st.samplePlaying,
       });
       d.pos = 0; d.bend = 0; d.nudge = 0; d.scratching = false; d.taps = [];
       st.autoGainDb = meta?.autoGainDb ?? null;
       st.firstSound = meta?.firstSoundTime ?? firstSound(mono, buf.sampleRate);
+      st.soundEnd = lastSound(mono, buf.sampleRate);
       this.applyAutoGain(id);
       d.node.port.postMessage({ type: 'load', channels }, channels.map((c) => c.buffer));
       const start = this.cueFor(id, meta?.autoCueTime) ?? 0;
@@ -674,6 +689,29 @@ export class AudioEngine {
     this.emit();
   }
 
+  // ---------- kwantyzacja i skoki ----------
+  toggleQuantize(id: DeckId) {
+    this.decks[id].quantize = !this.decks[id].quantize;
+    this.emit();
+  }
+  /** Pozycja przyciągnięta do siatki, gdy Q włączone i znamy BPM. */
+  private snapped(id: DeckId, time: number, unit = 1) {
+    const st = this.decks[id];
+    return st.quantize && st.bpm ? clamp(snapTime(time, st.beatOffset, st.bpm, unit), 0, st.duration) : time;
+  }
+  /** Skok o N beatów; aktywna pętla przesuwa się razem z głowicą. */
+  beatJump(id: DeckId, beats: number) {
+    const st = this.decks[id];
+    if (!st.loaded || !st.bpm) return;
+    const shift = (beats * 60) / st.bpm;
+    const from = st.playing ? this.position(id) : this.snapped(id, this.position(id));
+    const loop = st.loop;
+    if (loop && loop.start + shift >= 0 && loop.end + shift <= st.duration) {
+      this.setLoop(id, { ...loop, start: loop.start + shift, end: loop.end + shift });
+    } else if (loop) this.exitLoop(id);
+    this.seek(id, from + shift);
+  }
+
   // ---------- hot cue ----------
   private readCues(key: string): (number | null)[] {
     try {
@@ -688,10 +726,12 @@ export class AudioEngine {
     if (!st.loaded) return;
     const p = st.hotCues[i];
     if (erase) st.hotCues[i] = null;
-    else if (p === null) st.hotCues[i] = this.position(id);
+    else if (p === null) st.hotCues[i] = this.snapped(id, this.position(id));
     else {
-      if (st.loop && (p < st.loop.start || p >= st.loop.end)) this.exitLoop(id);
-      this.seek(id, p);
+      let target = this.snapped(id, p);
+      if (st.quantize && st.bpm && st.playing) target = quantizedJump(p, this.position(id), st.beatOffset, st.bpm);
+      if (st.loop && (target < st.loop.start || target >= st.loop.end)) this.exitLoop(id);
+      this.seek(id, target);
       if (!st.playing) { void this.ctx.resume(); this.setPlaying(id, true); }
     }
     try { localStorage.setItem(`cues:${st.key}`, JSON.stringify(st.hotCues)); } catch { /* brak miejsca */ }
@@ -715,7 +755,8 @@ export class AudioEngine {
     if (!st.bpm) return this.onError('Brak BPM - użyj TAP albo Loop In/Out.');
     const beat = 60 / st.bpm;
     // st.bpm to tempo utworu (z ręcznymi poprawkami); pitch skraca pętlę sam, bo zmienia prędkość
-    const start = st.loop?.start ?? loopStart(this.position(id), st.beatOffset, st.bpm, beats);
+    const start = st.loop?.start
+      ?? (st.quantize ? loopStart(this.position(id), st.beatOffset, st.bpm, beats) : this.position(id));
     this.setLoop(id, { start, end: Math.min(st.duration, start + beats * beat), beats }, true);
   }
 
@@ -734,14 +775,16 @@ export class AudioEngine {
 
   loopIn(id: DeckId) {
     if (!this.decks[id].loaded) return;
-    this.decks[id].loopIn = this.position(id);
+    this.decks[id].loopIn = this.snapped(id, this.position(id));
     this.emit();
   }
 
   loopOut(id: DeckId) {
     const st = this.decks[id];
-    const end = this.position(id);
-    if (st.loopIn === null || end - st.loopIn < 0.05) return;
+    if (st.loopIn === null) return;
+    let end = this.snapped(id, this.position(id));
+    if (st.quantize && st.bpm && end <= st.loopIn) end = st.loopIn + 60 / st.bpm; // oba kliknięcia przy tym samym beacie
+    if (end - st.loopIn < 0.05) return;
     this.setLoop(id, { start: st.loopIn, end, beats: null }, true);
   }
 
@@ -782,6 +825,11 @@ export class AudioEngine {
   }
 
   // ---------- key lock i siatka ----------
+  keyLockQuality: KeyLockQuality = 'normal';
+  setKeyLockQuality(q: KeyLockQuality) {
+    this.keyLockQuality = q;
+    if (this.strips) for (const id of DECKS) this.d[id].node.port.postMessage({ type: 'quality', value: q });
+  }
   toggleKeyLock(id: DeckId) {
     const st = this.decks[id];
     st.keyLock = !st.keyLock;

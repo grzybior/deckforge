@@ -25,6 +25,11 @@ import { formatSetlist } from '../electron/SetlistExporter';
 import { createBackup, readBackup, restoreBackup } from '../electron/BackupManager';
 import { zip } from '../electron/zip';
 import { PlayedTracker as Tracker } from '../src/library/session';
+import { quantizedJump, snapTime } from '../src/audio/loops';
+import { AutomixController, type AutomixHost, type AutomixDeck } from '../src/automix/AutomixController';
+import { RecordingFile } from '../electron/RecordingFile';
+import { createEncoder } from '../src/recording/encoder';
+import { sanitizePreferences } from '../electron/preferences';
 import { PlaylistScanner, applyAnalysis } from '../src/library/PlaylistScanner';
 
 const SR = 44100;
@@ -347,7 +352,7 @@ test('migracja danych: kopiuje raz, nie usuwa starych i nie nadpisuje nowych', a
 // ---------- 1.3: małe pętle i skróty ładowania ----------
 test('granice małych pętli i identyfikatory', () => {
   assert.equal(loopStart(1.3, 0, 120, 0.25), 1.25);
-  assert.equal(loopStart(1.3, 0, 120, 4), 1);
+  assert.equal(loopStart(1.3, 0, 120, 4), 1.5);
   assert.ok(Math.abs(wrapPosition(2.3, 1, 1.5) - 1.3) < 1e-9);
   assert.deepEqual(LOOP_SIZES.slice(0, 3).map(loopId), ['loop1_4', 'loop1_2', 'loop1']);
   assert.equal(DEFAULT_BINDINGS['library.loadA'], 'Ctrl+ArrowLeft');
@@ -431,4 +436,131 @@ test('kopia zapasowa: pomija cache, przywraca, odrzuca obce archiwum', async () 
   await writeFile(file, zip([{ name: '../zlo.json', data: Buffer.from('{}') }]));
   await assert.rejects(readBackup(file), /nie jest kopia/);
   await rm(dir, { recursive: true, force: true });
+});
+
+// ---------- 1.5: kwantyzacja, Key Lock, nagrywanie, Automix ----------
+test('przyciąganie do siatki', () => {
+  assert.ok(Math.abs(snapTime(1.3, 0.1, 120) - 1.1) < 1e-9);
+  assert.ok(Math.abs(snapTime(1.36, 0.1, 120) - 1.6) < 1e-9);
+  assert.ok(Math.abs(snapTime(1.3, 0.1, 120, 0.25) - 1.35) < 1e-9);
+  // skok w trakcie grania zachowuje fazę (0.05 s po beacie)
+  assert.ok(Math.abs(quantizedJump(10.2, 3.05, 0, 120) - 10.05) < 1e-9);
+});
+
+function lockedDeck(quality: string, rate: number, loop?: { start: number; end: number }) {
+  let Processor: any;
+  new Function('AudioWorkletProcessor', 'registerProcessor', 'sampleRate', 'currentFrame', readFileSync('public/deck-processor.js', 'utf8'))(
+    class { port = { postMessage() {}, onmessage: null }; }, (_n: string, c: unknown) => { Processor = c; }, 48000, 0);
+  const p = new Processor();
+  p.onMessage({ type: 'load', channels: [Float32Array.from({ length: 96000 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 440 * i) / 48000))] });
+  p.onMessage({ type: 'quality', value: quality });
+  p.onMessage({ type: 'keyLock', on: true });
+  p.onMessage({ type: 'rate', rate });
+  if (loop) p.onMessage({ type: 'loop', loop });
+  p.onMessage({ type: 'play' });
+  return p;
+}
+function render(p: any, blocks: number) {
+  const all: number[] = [];
+  for (let b = 0; b < blocks; b++) {
+    const out = [[new Float32Array(128), new Float32Array(128)]];
+    p.process([], out);
+    all.push(...out[0][0]);
+  }
+  return all;
+}
+const hz = (x: number[]) => x.filter((v, i) => i && x[i - 1] < 0 && v >= 0).length / (x.length / 48000);
+const jump = (x: number[]) => Math.max(...x.map((v, i) => (i ? Math.abs(v - x[i - 1]) : 0)));
+
+test('Key Lock trzyma ton w każdej jakości i wyłącza się bez trzasku', () => {
+  for (const quality of ['eco', 'normal', 'high']) {
+    const p = lockedDeck(quality, 1.1);
+    const on = render(p, 200);
+    assert.ok(Math.abs(hz(on.slice(4800)) - 440) < 6, `${quality}: ${hz(on.slice(4800))}`);
+    p.onMessage({ type: 'rate', rate: 1 }); // pitch wraca na 0% -> obejście
+    const off = render(p, 40);
+    assert.equal(p.ola, null);
+    assert.ok(jump([...on.slice(-2000), ...off]) < 0.08, `${quality}: ${jump([...on.slice(-2000), ...off])}`);
+  }
+  const looped = render(lockedDeck('normal', 1.1, { start: 0.2, end: 0.2 + 0.117 }), 400).slice(20000);
+  assert.ok(jump(looped) < 0.1, String(jump(looped)));
+});
+
+test('nagranie: nagłówek WAV, nazwy i koder MP3', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'rec-'));
+  const now = new Date(2027, 0, 1, 21, 30);
+  const wav = await RecordingFile.create(dir, 'wav', 48000, now);
+  assert.equal(path.basename(wav.path), 'deckYT-mix-2027-01-01_21-30.wav');
+  await wav.append(new Uint8Array(400));
+  await wav.close();
+  const bytes = await readFile(wav.path);
+  assert.equal(bytes.length, 444);
+  assert.equal(bytes.readUInt32LE(40), 400);
+  const second = await RecordingFile.create(dir, 'wav', 48000, now);
+  assert.equal(path.basename(second.path), 'deckYT-mix-2027-01-01_21-30-2.wav');
+  await second.close();
+  const mp3 = createEncoder('mp3', 48000);
+  const out = Buffer.concat([mp3.encode(new Int16Array(96000).map((_, i) => (i % 200) * 100)), mp3.finish()]);
+  assert.ok(out.length > 30000 && out[0] === 0xff, String(out.length));
+  await rm(dir, { recursive: true, force: true });
+});
+
+function fakeMix() {
+  const deck = (): AutomixDeck => ({ loadId: 0, loaded: false, playing: false, key: '', position: 0, duration: 0, soundEnd: 0, rate: 1, bpm: 120 });
+  const state = { a: deck(), b: deck(), fader: 0.5, messages: [] as string[], played: new Set<string>(), list: ['1', '2', '3'].map((id) => ({ id, key: `k${id}`, ready: true })) };
+  const settings = { duration: 4, lead: 10, autoSync: false, loopList: false };
+  const host: AutomixHost = {
+    deck: (d) => state[d], crossfader: () => state.fader, setCrossfader: (v) => { state.fader = v; }, equalPower: () => () => {},
+    play: (d) => { state[d].playing = true; }, pause: (d) => { state[d].playing = false; },
+    load: async (d, c) => { Object.assign(state[d], { loadId: state[d].loadId + 1, loaded: true, key: c.key, position: 0, duration: 100, soundEnd: 100 }); return true; },
+    sync: () => {}, pitch: () => 0, setPitch: () => {}, candidates: () => state.list,
+    played: (k) => state.played.has(k), settings: () => settings, notify: (m) => state.messages.push(m),
+  };
+  return { state, mix: new AutomixController(host) };
+}
+
+test('Automix: start, przejście na wolny deck i przejęcie sterowania', async () => {
+  const { state, mix } = fakeMix();
+  const step = async (now: number) => { mix.tick(now); await new Promise((r) => setImmediate(r)); };
+  mix.setEnabled(true);
+  await step(0); // ładuje pierwszy utwór
+  await step(1); // startuje
+  assert.ok(state.a.playing && state.a.key === 'k1' && state.fader === 0);
+  state.played.add('k1');
+  state.a.position = 75;
+  await step(2); // ładuje następny z wyprzedzeniem
+  assert.equal(state.b.key, 'k2');
+  assert.equal(state.b.playing, false);
+  state.a.position = 91;
+  await step(3);
+  assert.ok(state.b.playing && state.a.playing);
+  await step(5);
+  assert.ok(Math.abs(state.fader - 0.5) < 1e-9);
+  await step(7.1);
+  assert.ok(state.fader === 1 && !state.a.playing && mix.enabled);
+  mix.userCrossfader(1.005); // szum
+  assert.ok(mix.enabled);
+  state.b.playing = false; // pauza z przycisku
+  await step(8);
+  assert.equal(mix.enabled, false);
+  assert.match(state.messages.at(-1)!, /przejąłeś/);
+});
+
+test('Automix: ruch crossfadera i koniec listy', async () => {
+  const { state, mix } = fakeMix();
+  mix.setEnabled(true);
+  mix.userCrossfader(0.9);
+  assert.equal(mix.enabled, false);
+  state.list.forEach((c) => state.played.add(c.key));
+  mix.setEnabled(true);
+  mix.tick(0);
+  assert.equal(mix.enabled, false);
+  assert.match(state.messages.at(-1)!, /zagrane/);
+});
+
+test('ustawienia są ograniczane do dozwolonych zakresów', () => {
+  const p = sanitizePreferences({ automix: { duration: 99, lead: 1, autoSync: true, loopList: false }, keyLockQuality: 'x' as never });
+  assert.deepEqual(p.automix, { duration: 12, lead: 5, autoSync: true, loopList: false });
+  assert.equal(p.keyLockQuality, 'normal');
+  assert.equal(p.recordFormat, 'mp3');
 });

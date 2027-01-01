@@ -11,8 +11,20 @@ export const loopLabel = (beats: number) => (beats < 1 ? `1/${1 / beats}` : Stri
 
 /** Początek nowej pętli: krótkie łapią siatkę swojej długości, dłuższe - ostatni beat. */
 export function loopStart(position: number, beatOffset: number, bpm: number, beats: number) {
-  const unit = (60 / bpm) * Math.min(1, beats);
-  return Math.max(0, beatOffset + Math.floor((position - beatOffset) / unit + 1e-6) * unit);
+  return snapTime(position, beatOffset, bpm, Math.min(1, beats));
+}
+
+/** Najbliższa linia siatki (unit = część beatu). */
+export function snapTime(time: number, beatOffset: number, bpm: number, unit = 1) {
+  const step = (60 / bpm) * unit;
+  let t = beatOffset + Math.round((time - beatOffset) / step) * step;
+  while (t < 0) t += step;
+  return t;
+}
+
+/** Skok w rytmie: ląduje na beacie celu, zachowując bieżące przesunięcie względem beatu. */
+export function quantizedJump(target: number, current: number, beatOffset: number, bpm: number) {
+  return Math.max(0, snapTime(target, beatOffset, bpm) + (current - snapTime(current, beatOffset, bpm)));
 }
 
 export function wrapPosition(p: number, start: number, end: number) {

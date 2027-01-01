@@ -86,6 +86,14 @@ też mapowanie Numark Party Mix (z tego samego źródła).
 „MIDI Learn” → kliknij kontrolkę na ekranie → porusz elementem na kontrolerze. Zapis:
 `%APPDATA%\deckYT\midi-mappings.json`. Własne przypisania mają pierwszeństwo przed presetem. Esc kończy.
 
+## Nagrywanie, Automix, Quantize, Key Lock
+- **REC** (pasek górny, Ctrl+R): Master do MP3 320 kbps lub WAV, zapisywany na bieżąco na dysk. Folder i format:
+  Ustawienia → Nagrywanie (domyślnie `Muzyka\deckYT`). Zamknięcie programu najpierw kończy plik.
+- **Automix** (Ctrl+M): bierze kolejne 🟢 niezagrane utwory z widocznej playlisty i miksuje je crossfaderem.
+  Wyłącza się, gdy sam ruszysz crossfader, Play/Pause lub załadujesz utwór. Parametry: Ustawienia → Automix.
+- **Q** przy Sync (domyślnie włączone): hot cue i pętle trafiają w siatkę. **◀4 / 4▶** to skok o 4 beaty.
+- **Key Lock:** własny WSOLA w AudioWorklet (bez dodatkowych bibliotek), przy 0% pomijany. Jakość: Ustawienia → Odtwarzanie.
+
 ## Auto-Gain, Auto-Cue, setlista, kopia zapasowa
 - **Auto-Gain** (pasek górny): wyrównuje utwory do ok. -14 LUFS (korekcja -12…+9 dB, bez wypychania szczytów
   ponad 0 dBFS). Pokrętło Trim działa niezależnie. Wynik przy decku: „AG +2.1”.

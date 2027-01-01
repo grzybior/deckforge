@@ -10,6 +10,8 @@ import { AUDIO_RE, PlaylistStorage } from './PlaylistStorage';
 import { readJson, writeJson } from './jsonStore';
 import { migrateLegacyUserData } from './migrate';
 import { formatSetlist, sanitizeEntries, type SetlistFormat } from './SetlistExporter';
+import { guardClose, registerRecorderIpc } from './recorderIpc';
+import { sanitizePreferences } from './preferences';
 import { createBackup, readBackup, restoreBackup } from './BackupManager';
 import type { KeyboardConfig, LocalFile, MidiMapping, OutputSettings, PlaylistFile, Preferences, SearchSource, UpdateSettings } from '../shared/types';
 
@@ -176,9 +178,8 @@ async function registerIpc() {
   });
 
   handle('prefs:load', () => readJson<Preferences>(file('preferences.json')));
-  handle('prefs:save', (_e, p: Preferences) => writeJson(file('preferences.json'), {
-    loadLock: p.loadLock !== false, autoGain: p.autoGain !== false, autoCue: ['off', 'beat'].includes(p.autoCue) ? p.autoCue : 'silence',
-  }, 1_000));
+  handle('prefs:save', (_e, p: Preferences) => writeJson(file('preferences.json'), sanitizePreferences(p), 2_000));
+  registerRecorderIpc(handle, () => win, data);
 
   const today = () => new Date().toLocaleDateString('sv-SE'); // RRRR-MM-DD w czasie lokalnym
   handle('setlist:export', async (_e, raw: unknown) => {
@@ -271,6 +272,7 @@ async function createWindow(onReady: () => void) {
       backgroundThrottling: false, // MIDI i timery działają także w tle
     },
   });
+  guardClose(win);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.once('did-finish-load', onReady);

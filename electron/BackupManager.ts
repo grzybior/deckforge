@@ -5,7 +5,7 @@ import { unzip, zip, type ZipEntry } from './zip';
 import { sanitizePlaylist } from './PlaylistStorage';
 import type { BackupSummary } from '../shared/types';
 
-const SETTINGS = ['preferences.json', 'keyboard-bindings.json', 'midi-mappings.json', 'audio-output.json', 'update-settings.json'];
+const SETTINGS = ['preferences.json', 'keyboard-bindings.json', 'midi-mappings.json', 'audio-output.json', 'update-settings.json', 'recording.json'];
 const MANIFEST = 'deckyt-backup.json';
 const STORAGE = 'local-storage.json'; // hot cue, siatki i tonacje zapisane przez interfejs
 const PLAYLIST_RE = /^playlists\/[\w-]{1,80}\.json$/;
