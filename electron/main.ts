@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, session, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, type IpcMainInvokeEvent } from 'electron';
 import { existsSync } from 'node:fs';
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -288,6 +288,8 @@ else {
   migrateLegacyUserData(app.getPath('userData'), ['DeckForge', 'deckforge'].map((n) => path.join(app.getPath('appData'), n)));
   app.on('second-instance', () => win?.focus());
   app.whenReady().then(async () => {
+    // domyślne menu ma Ctrl+R / Ctrl+W: przeładowanie lub zamknięcie w środku setu
+    if (app.isPackaged) Menu.setApplicationMenu(null);
     registerProtocol();
     registerPermissions();
     await createWindow(await registerIpc());
