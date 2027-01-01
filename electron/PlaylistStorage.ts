@@ -4,7 +4,8 @@ import path from 'node:path';
 import { readJson, writeJson } from './jsonStore';
 import type { PlaylistFile, PlaylistSummary, TrackMetadata, WaveformPeaks } from '../shared/types';
 
-const MAX_BYTES = 60 * 1024 * 1024;
+export const MAX_PLAYLIST_BYTES = 200 * 1024 * 1024;
+const MAX_BYTES = MAX_PLAYLIST_BYTES;
 const ID_RE = /^[\w-]{1,80}$/;
 export const AUDIO_RE = /\.(mp3|wav|flac|m4a|aac|ogg|opus)$/i;
 const YT_RE = /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/;
@@ -53,7 +54,7 @@ export function sanitizePlaylist(v: unknown): PlaylistFile {
   return {
     version: 1, id: p.id, name: str(p.name, 200) || 'Playlista',
     createdAt: num(p.createdAt) ?? Date.now(), updatedAt: num(p.updatedAt) ?? Date.now(),
-    tracks: p.tracks.slice(0, 2000).map(sanitizeTrack).filter((t): t is TrackMetadata => !!t),
+    tracks: p.tracks.slice(0, 10_000).map(sanitizeTrack).filter((t): t is TrackMetadata => !!t),
   };
 }
 

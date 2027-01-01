@@ -12,8 +12,10 @@ import { migrateLegacyUserData } from './migrate';
 import { formatSetlist, sanitizeEntries, type SetlistFormat } from './SetlistExporter';
 import { guardClose, registerRecorderIpc } from './recorderIpc';
 import { sanitizePreferences } from './preferences';
+import { DatabaseManager } from './DatabaseManager';
+import { CacheManager } from './CacheManager';
 import { createBackup, readBackup, restoreBackup } from './BackupManager';
-import type { KeyboardConfig, LocalFile, MidiMapping, OutputSettings, PlaylistFile, Preferences, SearchSource, UpdateSettings } from '../shared/types';
+import type { CachePolicy, KeyboardConfig, LocalFile, MidiMapping, OutputSettings, PlaylistFile, Preferences, SearchSource, UpdateSettings } from '../shared/types';
 
 const DEV_URL = app.isPackaged ? undefined : process.env.VITE_DEV_SERVER_URL;
 const APP_ORIGIN = 'app://bundle';
@@ -99,8 +101,11 @@ async function registerIpc() {
   const yt = new YtDlp(path.join(resources, 'bin'), file('audio-cache'), manager, () =>
     send('ytdlp:status', { ...manager.status, message: 'Oczekiwanie na zakończenie aktualizacji yt-dlp...' }));
   const updater = new Updater(() => win);
-  const storage = new PlaylistStorage(file('playlists'));
-  await storage.migrate(file('playlists.json')).catch(() => {});
+  await new PlaylistStorage(file('playlists')).migrate(file('playlists.json')).catch(() => {}); // format z 1.0
+  const storage = new DatabaseManager(file('deckyt.db'));
+  await storage.importLegacy(file('playlists'));
+  app.on('will-quit', () => storage.close());
+  const cache = new CacheManager(file('audio-cache'), () => yt.activeIds());
 
   const defaults: UpdateSettings = { autoUpdateYtDlp: true, genericUrl: '' };
   const settings: UpdateSettings = { ...defaults, ...(await readJson<UpdateSettings>(file('update-settings.json'))) };
@@ -119,11 +124,22 @@ async function registerIpc() {
   handle('library:exists', (_e, p: string) => allowedFiles.has(p) && existsSync(p));
 
   handle('yt:search', (_e, q: string, source: SearchSource) => yt.search(String(q), source));
-  handle('yt:download', (e, input: string) =>
-    yt.download(String(input), (id, percent) => {
+  handle('yt:download', async (e, input: string) => {
+    const track = await yt.download(String(input), (id, percent) => {
       if (!e.sender.isDestroyed()) e.sender.send('yt:progress', { id, percent });
-    }));
-  handle('yt:read', (_e, id: string) => yt.read(String(id)));
+    });
+    await cache.touch(track.id);
+    await cache.enforce([track.id]);
+    return track;
+  });
+  handle('yt:read', async (_e, id: string) => {
+    const data = await yt.read(String(id));
+    await cache.touch(String(id));
+    return data;
+  });
+  handle('cache:policy', (_e, p: CachePolicy) => cache.setPolicy(p));
+  handle('cache:clearUnused', (_e, protect: string[]) => cache.clearUnused(Array.isArray(protect) ? protect.map(String) : []));
+  handle('history:add', (_e, start: number, entry: unknown) => storage.addHistory(Number(start), sanitizeEntries([entry])[0]));
   handle('yt:cancel', (_e, id: string) => yt.cancel(String(id)));
   handle('yt:check', (_e, id: string) => yt.check(String(id)));
   handle('yt:playlist', (_e, url: string) => yt.playlist(String(url)));
@@ -135,7 +151,7 @@ async function registerIpc() {
   handle('playlists:save', (_e, p: PlaylistFile) => {
     // renderer nie może dopisać dowolnej ścieżki, żeby potem ją odczytać
     const tracks = p.tracks.filter((t) => t.sourceType !== 'local' || allowedFiles.has(t.pathOrUrl));
-    return storage.save({ ...p, tracks });
+    return storage.save({ ...p, tracks }, new Set(tracks.filter((t) => t.keepPeaks).map((t) => t.id)));
   });
   handle('playlists:remove', (_e, id: string) => storage.remove(String(id)));
   handle('playlists:export', async (_e, p: PlaylistFile) => {
@@ -199,10 +215,10 @@ async function registerIpc() {
   });
 
   const zipFilters = [{ name: 'Kopia deckYT', extensions: ['zip'] }];
-  handle('backup:create', async (_e, storage: Record<string, string>) => {
+  handle('backup:create', async (_e, local: Record<string, string>) => {
     const r = await dialog.showSaveDialog(win!, { title: 'Utwórz kopię zapasową', defaultPath: `deckYT-kopia-${today()}.zip`, filters: zipFilters });
     if (r.canceled || !r.filePath) return null;
-    await createBackup(data, r.filePath, storage, app.getVersion());
+    await createBackup(data, r.filePath, local, app.getVersion(), storage);
     return r.filePath;
   });
   handle('backup:restore', async () => {
@@ -223,7 +239,7 @@ async function registerIpc() {
       ].join('\n'),
     });
     if (answer.response !== 1) return null;
-    await restoreBackup(data, backup);
+    await restoreBackup(data, backup, storage);
     return { localStorage: backup.localStorage };
   });
   handle('app:relaunch', () => {

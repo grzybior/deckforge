@@ -30,6 +30,10 @@ import { AutomixController, type AutomixHost, type AutomixDeck } from '../src/au
 import { RecordingFile } from '../electron/RecordingFile';
 import { createEncoder } from '../src/recording/encoder';
 import { sanitizePreferences } from '../electron/preferences';
+import { keyDistance, pickHarmonic, tempoDistance } from '../src/automix/harmony';
+import { DatabaseManager } from '../electron/DatabaseManager';
+import { CacheManager } from '../electron/CacheManager';
+import { readdir, utimes } from 'node:fs/promises';
 import { PlaylistScanner, applyAnalysis } from '../src/library/PlaylistScanner';
 
 const SR = 44100;
@@ -508,15 +512,16 @@ test('nagranie: nagłówek WAV, nazwy i koder MP3', async () => {
 function fakeMix() {
   const deck = (): AutomixDeck => ({ loadId: 0, loaded: false, playing: false, key: '', position: 0, duration: 0, soundEnd: 0, rate: 1, bpm: 120 });
   const state = { a: deck(), b: deck(), fader: 0.5, messages: [] as string[], played: new Set<string>(), list: ['1', '2', '3'].map((id) => ({ id, key: `k${id}`, ready: true })) };
-  const settings = { duration: 4, lead: 10, autoSync: false, loopList: false };
+  const settings = { duration: 4, lead: 10, autoSync: false, loopList: false, order: 'list' as const, bpmTolerance: 6 as const, bassSwap: false, returnLimit: 6 };
+  const lows = { a: 0.5, b: 0.5 };
   const host: AutomixHost = {
-    deck: (d) => state[d], crossfader: () => state.fader, setCrossfader: (v) => { state.fader = v; }, equalPower: () => () => {},
+    deck: (d) => state[d], crossfader: () => state.fader, setCrossfader: (v) => { state.fader = v; }, equalPower: () => () => {}, low: (d) => lows[d], setLow: (d, v) => { lows[d] = v; },
     play: (d) => { state[d].playing = true; }, pause: (d) => { state[d].playing = false; },
     load: async (d, c) => { Object.assign(state[d], { loadId: state[d].loadId + 1, loaded: true, key: c.key, position: 0, duration: 100, soundEnd: 100 }); return true; },
     sync: () => {}, pitch: () => 0, setPitch: () => {}, candidates: () => state.list,
     played: (k) => state.played.has(k), settings: () => settings, notify: (m) => state.messages.push(m),
   };
-  return { state, mix: new AutomixController(host) };
+  return { state, settings, lows, mix: new AutomixController(host) };
 }
 
 test('Automix: start, przejście na wolny deck i przejęcie sterowania', async () => {
@@ -560,7 +565,92 @@ test('Automix: ruch crossfadera i koniec listy', async () => {
 
 test('ustawienia są ograniczane do dozwolonych zakresów', () => {
   const p = sanitizePreferences({ automix: { duration: 99, lead: 1, autoSync: true, loopList: false }, keyLockQuality: 'x' as never });
-  assert.deepEqual(p.automix, { duration: 12, lead: 5, autoSync: true, loopList: false });
+  assert.deepEqual(p.automix, { duration: 12, lead: 5, autoSync: true, loopList: false, order: 'list', bpmTolerance: 6, bassSwap: true, returnLimit: 6 });
+  assert.equal(p.cacheLimitGb, 5);
   assert.equal(p.keyLockQuality, 'normal');
   assert.equal(p.recordFormat, 'mp3');
+});
+
+// ---------- 1.6: harmonia, bass swap, SQLite, cache ----------
+test('dobór harmoniczny Camelot + BPM', () => {
+  assert.equal(keyDistance('8A', '8A'), 0);
+  assert.equal(keyDistance('12A', '1A'), 1);
+  assert.equal(keyDistance('8A', '8B'), 1);
+  assert.equal(keyDistance('8A', '9B'), null);
+  assert.ok(Math.abs(tempoDistance(128, 64) - 0) < 1e-9);
+  const now = { bpm: 128, camelot: '8A' };
+  const list = [{ id: 1, bpm: 128, camelot: '2B' }, { id: 2, bpm: 132, camelot: '9A' }, { id: 3, bpm: 126, camelot: '8A' }, { id: 4, bpm: 100, camelot: '8A' }];
+  assert.equal(pickHarmonic(now, list, 0.06)!.id, 3);
+  assert.equal(pickHarmonic(now, [list[0], list[3]], 0.06)!.id, 1);
+  assert.equal(pickHarmonic(now, [list[3]], 0.06)!.id, 4);
+});
+
+test('Automix: Bass Swap i przejęcie pokrętła Low', async () => {
+  for (const touch of [false, true]) {
+    const { state, settings, lows, mix } = fakeMix();
+    settings.bassSwap = true;
+    const step = async (now: number) => { mix.tick(now); await new Promise((r) => setImmediate(r)); };
+    mix.setEnabled(true);
+    await step(0); await step(1);
+    state.played.add('k1');
+    state.a.position = 75; await step(2);
+    state.a.position = 91; await step(3);
+    assert.ok(lows.b < 0.2 && lows.a === 0.5);
+    if (touch) mix.userLow('b', 0.9);
+    const held = lows.b;
+    await step(5);
+    assert.ok(lows.a < 0.5);
+    await step(7.1);
+    assert.equal(lows.a, 0.5); // zatrzymany deck wraca na 0 dB
+    assert.equal(lows.b, touch ? held : 0.5);
+    assert.ok(mix.enabled && !state.a.playing);
+  }
+});
+
+const dbTrack = (id: string, peaks = true): TrackMetadata => ({
+  id, sourceType: 'youtube', pathOrUrl: 'https://www.youtube.com/watch?v=abcdefghijk', title: 'Zażółć', artist: 'x', duration: 100, status: 'available',
+  bpm: 128, originalBpm: 128, bpmLocked: true, beatGridOffset: 0.25, key: 'Am', camelot: '8A', loudnessDb: null, autoGainDb: 0,
+  waveformPeaks: peaks ? { points: 4, peak: 'AAAA', low: 'AQID', mid: 'AAAA', high: 'AAAA' } : null,
+  hotCues: [{ index: 0, time: 1, label: '1', color: 'red' }], savedLoops: [{ start: 1, end: 2, beats: 4 }], analyzedAt: 5,
+});
+
+test('SQLite: migracja z JSON, zapis zmian i zachowany waveform', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'db-'));
+  const json = path.join(dir, 'playlists');
+  await mkdir(json);
+  const playlist = { version: 1 as const, id: 'p1', name: 'Stara', createdAt: 1, updatedAt: 2, tracks: [dbTrack('t1'), dbTrack('t2')] };
+  await writeFile(path.join(json, 'p1.json'), JSON.stringify(playlist));
+  await writeFile(path.join(json, 'zly.json'), '{');
+  let db = new DatabaseManager(path.join(dir, 'deckyt.db'));
+  assert.equal(await db.importLegacy(json), 1);
+  assert.deepEqual(await db.load('p1'), { ...playlist, tracks: playlist.tracks });
+  await db.save({ ...playlist, tracks: [{ ...dbTrack('t2', false), title: 'nowy' }, dbTrack('t1')] }, new Set(['t2']));
+  db.close();
+  db = new DatabaseManager(path.join(dir, 'deckyt.db'));
+  const loaded = await db.load('p1');
+  assert.deepEqual(loaded.tracks.map((t) => t.title), ['nowy', 'Zażółć']);
+  assert.equal(loaded.tracks[0].waveformPeaks!.low, 'AQID');
+  assert.equal((await db.list())[0].count, 2);
+  await stat(path.join(json, 'p1.json')); // stary plik zostaje
+  await db.remove('p1');
+  assert.equal(await db.importLegacy(json), 0, 'usunięta playlista nie wraca');
+  db.close();
+  await writeFile(path.join(dir, 'zepsuta.db'), 'to nie jest baza'.repeat(100));
+  new DatabaseManager(path.join(dir, 'zepsuta.db')).close();
+  await rm(dir, { recursive: true, force: true });
+});
+
+test('cache LRU usuwa najstarsze i chroni wskazane', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'lru-'));
+  for (const [i, id] of ['aaa', 'bbb', 'ccc', 'ddd'].entries()) {
+    await writeFile(path.join(dir, `${id}.m4a`), new Uint8Array(1000));
+    await writeFile(path.join(dir, `${id}.json`), '{}');
+    await utimes(path.join(dir, `${id}.m4a`), 1000 + i, 1000 + i);
+  }
+  const cache = new CacheManager(dir);
+  assert.equal((await cache.enforce()).files, 4, 'bez polityki nic nie znika');
+  await cache.setPolicy({ limitBytes: 2100, protect: ['aaa'] });
+  assert.deepEqual((await readdir(dir)).filter((n) => n.endsWith('.m4a')).sort(), ['aaa.m4a', 'ddd.m4a']);
+  assert.equal((await cache.clearUnused(['ddd'])).files, 1);
+  await rm(dir, { recursive: true, force: true });
 });

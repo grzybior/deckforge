@@ -21,7 +21,24 @@ export function AutomixSettingsPanel() {
     <div className="space-y-3 text-xs">
       {slider('Czas przejścia', 'duration', 2, 12)}
       {slider('Początek przed końcem', 'lead', 5, 60)}
-      <Check label="Auto-Sync: zrównaj tempo na czas przejścia (różnica do 8%)" value={automix.autoSync} set={(autoSync) => set({ autoSync })} />
+      <label className="flex items-center gap-2">Kolejność
+        <select className="btn" value={automix.order} onChange={(e) => set({ order: e.target.value as AutomixSettings['order'] })}>
+          <option value="list">Po kolei</option>
+          <option value="harmonic">Smart Harmonic (Camelot + BPM)</option>
+        </select>
+        Tolerancja BPM
+        <select className="btn" value={automix.bpmTolerance} onChange={(e) => set({ bpmTolerance: Number(e.target.value) as 6 | 10 })}>
+          <option value={6}>±6%</option>
+          <option value={10}>±10%</option>
+        </select>
+      </label>
+      <Check label="Auto-Sync: zrównaj tempo i fazę beatów na czas przejścia" value={automix.autoSync} set={(autoSync) => set({ autoSync })} />
+      <label className="flex items-center gap-2">Po przejściu wróć do oryginalnego tempa, gdy różnica do
+        <select className="btn" value={automix.returnLimit} onChange={(e) => set({ returnLimit: Number(e.target.value) })}>
+          {[0, 6, 8, 10, 16].map((v) => <option key={v} value={v}>{v ? `${v}%` : 'nigdy'}</option>)}
+        </select>
+      </label>
+      <Check label="Bass Swap: płynnie zamień bas między deckami (EQ Low)" value={automix.bassSwap} set={(bassSwap) => set({ bassSwap })} />
       <Check label="Zapętlaj listę, gdy wszystko zagrane" value={automix.loopList} set={(loopList) => set({ loopList })} />
     </div>
   );

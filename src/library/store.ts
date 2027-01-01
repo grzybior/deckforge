@@ -31,6 +31,11 @@ class LibraryStore {
   private listeners = new Set<() => void>();
   frozen = false; // trwa przywracanie kopii - nic nie zapisujemy
   private timer = 0;
+  /** Waveformy już zapisane w bazie (obiekt -> id playlisty): nie przesyłamy ich ponownie przy każdej zmianie. */
+  private persisted = new WeakMap<object, string>();
+  private markPersisted(id: string, tracks: TrackMetadata[]) {
+    for (const t of tracks) if (t.waveformPeaks) this.persisted.set(t.waveformPeaks, id);
+  }
   private dirty = new Set<PlaylistFile>();
   private scanTarget: PlaylistFile | null = null;
   private scanner: PlaylistScanner | null = null;
@@ -68,7 +73,11 @@ class LibraryStore {
     const all = [...this.dirty];
     this.dirty.clear();
     for (const p of all) {
-      await window.dj.savePlaylist(p).catch((e) => this.onError(`Nie zapisano playlisty: ${e.message}`));
+      const sent = p.tracks;
+      const light = sent.map((t) => (t.waveformPeaks && this.persisted.get(t.waveformPeaks) === p.id ? { ...t, waveformPeaks: null, keepPeaks: true } : t));
+      await window.dj.savePlaylist({ ...p, tracks: light })
+        .then(() => this.markPersisted(p.id, sent))
+        .catch((e) => this.onError(`Nie zapisano playlisty: ${e.message}`));
     }
     if (all.length) { this.summaries = await window.dj.playlists(); this.emit(); }
   }
@@ -84,7 +93,10 @@ class LibraryStore {
     await this.flush();
     if (!id) this.current = null;
     else if (this.scanTarget?.id === id) this.current = this.scanTarget;
-    else this.current = await window.dj.loadPlaylist(id);
+    else {
+      this.current = await window.dj.loadPlaylist(id);
+      this.markPersisted(id, this.current.tracks);
+    }
     this.emit();
   }
 
@@ -151,6 +163,7 @@ class LibraryStore {
     const p = await window.dj.importPlaylist();
     if (!p) return;
     this.current = p;
+    this.markPersisted(p.id, p.tracks);
     this.summaries = await window.dj.playlists();
     this.emit();
   }

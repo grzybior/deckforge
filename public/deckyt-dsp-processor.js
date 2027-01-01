@@ -1,0 +1,36 @@
+// Mierniki VU w wątku audio: szczyt i RMS trzech wejść (deck A, deck B, Master), wysyłane ok. 45 razy na sekundę.
+// Wygładzanie EQ/filtrów robią natywne węzły Web Audio, a roll i pętle - deck-processor.js (też wątek audio).
+const INPUTS = 3;
+
+class DeckytDspProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.peak = new Float32Array(INPUTS);
+    this.sum = new Float64Array(INPUTS);
+    this.frames = 0;
+    this.interval = Math.round(sampleRate / 45);
+  }
+
+  process(inputs) {
+    let length = 128;
+    for (let n = 0; n < INPUTS; n++) {
+      for (const channel of inputs[n] || []) {
+        length = channel.length;
+        for (let i = 0; i < channel.length; i++) {
+          const v = Math.abs(channel[i]);
+          if (v > this.peak[n]) this.peak[n] = v;
+          this.sum[n] += (v * v) / inputs[n].length;
+        }
+      }
+    }
+    this.frames += length;
+    if (this.frames >= this.interval) {
+      this.port.postMessage({ peak: Array.from(this.peak), rms: Array.from(this.sum, (s) => Math.sqrt(s / this.frames)) });
+      this.peak.fill(0);
+      this.sum.fill(0);
+      this.frames = 0;
+    }
+    return true;
+  }
+}
+registerProcessor('deckyt-dsp-processor', DeckytDspProcessor);

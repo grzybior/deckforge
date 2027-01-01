@@ -5,7 +5,8 @@ import type { Preferences } from '../../shared/types';
 class PreferenceStore {
   values: Preferences = {
     loadLock: true, autoGain: true, autoCue: 'silence', keyLockQuality: 'normal', recordFormat: 'mp3',
-    automix: { duration: 6, lead: 15, autoSync: false, loopList: false },
+    automix: { duration: 6, lead: 15, autoSync: true, loopList: false, order: 'list', bpmTolerance: 6, bassSwap: true, returnLimit: 6 },
+    cacheLimitGb: 5, cacheProtectPlaylist: true,
   };
   version = 0;
   private listeners = new Set<() => void>();
@@ -25,7 +26,8 @@ class PreferenceStore {
     this.listeners.forEach((l) => l());
   }
   async load() {
-    this.apply((await window.dj.loadPreferences()) ?? {});
+    const saved: Partial<Preferences> = (await window.dj.loadPreferences()) ?? {};
+    this.apply({ ...saved, automix: { ...this.values.automix, ...saved.automix } });
   }
   set(patch: Partial<Preferences>) {
     this.apply(patch);

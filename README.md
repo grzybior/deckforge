@@ -86,6 +86,15 @@ też mapowanie Numark Party Mix (z tego samego źródła).
 „MIDI Learn” → kliknij kontrolkę na ekranie → porusz elementem na kontrolerze. Zapis:
 `%APPDATA%\deckYT\midi-mappings.json`. Własne przypisania mają pierwszeństwo przed presetem. Esc kończy.
 
+## Wersja 1.6: Smart Automix, duże biblioteki, cache
+- **Automix:** Ustawienia → Automix: kolejność po kolei lub Smart Harmonic (Camelot + BPM), Auto-Sync z wyrównaniem
+  beatów, Bass Swap, powrót do oryginalnego tempa. Crossfader lub Low ruszone w trakcie przejścia przejmujesz Ty.
+- **Playlisty w SQLite** (`%APPDATA%\\deckYT\\deckyt.db`, wbudowane w Electron). Przy pierwszym starcie importowane z
+  `playlists\\*.json`; stare pliki zostają jako kopia (nie są dalej aktualizowane).
+- **Tabela** jest wirtualizowana i ma wyszukiwarkę.
+- **Cache** (Ustawienia → Pamięć i Cache): limit 2/5/10 GB lub brak, usuwane są najdawniej używane utwory.
+- Mierniki VU liczy AudioWorklet (`deckyt-dsp-processor.js`).
+
 ## Nagrywanie, Automix, Quantize, Key Lock
 - **REC** (pasek górny, Ctrl+R): Master do MP3 320 kbps lub WAV, zapisywany na bieżąco na dysk. Folder i format:
   Ustawienia → Nagrywanie (domyślnie `Muzyka\deckYT`). Zamknięcie programu najpierw kończy plik.

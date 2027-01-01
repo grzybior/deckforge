@@ -1,16 +1,19 @@
 // Auto-DJ: wybiera następny utwór, ładuje go na wolny deck i płynnie przesuwa crossfader.
 // Nie zna Reacta ani Web Audio - wszystko robi przez AutomixHost, więc da się testować w Node.
 import type { AutomixSettings } from '../../shared/types';
+import { pickHarmonic } from './harmony';
 
 export type Side = 'a' | 'b';
 export interface AutomixDeck {
   loadId: number; loaded: boolean; playing: boolean; key: string;
-  position: number; duration: number; soundEnd: number; rate: number; bpm: number | null;
+  position: number; duration: number; soundEnd: number; rate: number; bpm: number | null; camelot?: string | null;
 }
-export interface Candidate { id: string; key: string; ready: boolean }
+export interface Candidate { id: string; key: string; ready: boolean; bpm?: number | null; camelot?: string | null }
 export interface AutomixHost {
   deck(d: Side): AutomixDeck;
   crossfader(): number;
+  low(d: Side): number;
+  setLow(d: Side, v: number): void;
   setCrossfader(v: number): void;
   /** Na czas przejścia krzywa equal power; zwraca funkcję przywracającą poprzednią. */
   equalPower(): () => void;
@@ -29,7 +32,16 @@ export interface AutomixHost {
 const other = (d: Side): Side => (d === 'a' ? 'b' : 'a');
 const sideValue = (d: Side) => (d === 'a' ? 0 : 1);
 const PRELOAD = 20; // s zapasu na pobranie następnego utworu
-const EASE = 8; // s powrotu do oryginalnego tempa po przejściu
+const EASE = 6; // s powrotu do oryginalnego tempa po przejściu
+const NEUTRAL = 0.5; // EQ Low 0 dB
+const CUT = 0.5 - 18 / 52; // EQ Low -18 dB
+const smooth = (x: number) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
+
+interface Fade {
+  from: Side; to: Side; start: number; began: number; length: number; restore: () => void;
+  bass: { from: number; to: number } | null; // wartości startowe EQ Low obu decków
+  manual: { crossfader: boolean; a: boolean; b: boolean }; // co przejął użytkownik
+}
 
 export class AutomixController {
   enabled = false;
@@ -39,12 +51,13 @@ export class AutomixController {
   private expected!: Record<Side, { loadId: number; playing: boolean }>;
   private loading: Side | null = null;
   private next: Side | null = null;
-  private fade: { from: Side; to: Side; start: number; began: number; length: number; restore: () => void } | null = null;
+  private fade: Fade | null = null;
   private ease: { deck: Side; pitch: number; began: number } | null = null;
   private used = new Set<string>(); // wybrane w tym okrążeniu listy
   private failed = new Set<string>();
   private allowPlayed = false;
   private lastUserFader: number | null = null;
+  private lastUserLow: Partial<Record<Side, number>> = {};
 
   constructor(private host: AutomixHost) {}
 
@@ -66,13 +79,18 @@ export class AutomixController {
     if (on === this.enabled) return;
     this.enabled = on;
     this.generation++;
-    this.fade?.restore();
+    const f = this.fade;
+    if (f) {
+      f.restore();
+      if (f.bass) for (const d of [f.from, f.to]) if (!f.manual[d]) this.host.setLow(d, NEUTRAL);
+    }
     this.fade = this.ease = null;
     this.loading = this.next = null;
     this.used.clear();
     this.failed.clear();
     this.allowPlayed = false;
     this.lastUserFader = null;
+    this.lastUserLow = {};
     if (on) this.remember();
     this.emit();
   }
@@ -95,7 +113,17 @@ export class AutomixController {
     if (!this.enabled) return;
     const previous = this.lastUserFader ?? this.host.crossfader();
     if (Math.abs(value - previous) < 0.015) return void (this.lastUserFader ??= value);
+    // w trakcie przejścia oddajemy tylko crossfader, reszta przejścia trwa
+    if (this.fade) { this.fade.manual.crossfader = true; return; }
     this.release('Automix wyłączony – przejąłeś crossfader.');
+  }
+
+  /** Pokrętło Low ruszone ręcznie w trakcie przejścia: Automix przestaje nim sterować. */
+  userLow(deck: Side, value: number) {
+    if (!this.fade) return;
+    const previous = this.lastUserLow[deck] ?? this.host.low(deck);
+    if (Math.abs(value - previous) < 0.015) return void (this.lastUserLow[deck] ??= value);
+    this.fade.manual[deck] = true;
   }
 
   tick(now: number) {
@@ -131,7 +159,12 @@ export class AutomixController {
   private pick(): Candidate | null {
     const onDecks = [this.host.deck('a').key, this.host.deck('b').key];
     const list = this.host.candidates().filter((c) => c.ready && !this.failed.has(c.id) && !onDecks.includes(c.key));
-    const fresh = () => list.find((c) => !this.used.has(c.key) && (this.allowPlayed || !this.host.played(c.key)));
+    const { order, bpmTolerance } = this.host.settings();
+    const reference = (['a', 'b'] as Side[]).map((d) => this.host.deck(d)).find((d) => d.playing);
+    const fresh = () => {
+      const open = list.filter((c) => !this.used.has(c.key) && (this.allowPlayed || !this.host.played(c.key)));
+      return order === 'harmonic' && reference ? pickHarmonic(reference, open, bpmTolerance / 100) : open[0];
+    };
     let c = fresh();
     if (!c && this.host.settings().loopList && list.length) {
       this.used.clear();
@@ -170,14 +203,21 @@ export class AutomixController {
     const outgoing = this.host.deck(from), incoming = this.host.deck(to);
     this.next = null;
     this.ease = null;
+    let synced = false;
     if (length > 0 && this.host.settings().autoSync && outgoing.bpm && incoming.bpm) {
       let ratio = outgoing.bpm / incoming.bpm;
       while (ratio > 1.5) ratio /= 2;
       while (ratio < 0.67) ratio *= 2;
-      if (Math.abs(ratio - 1) <= 0.08) this.host.sync(to); // większa różnica brzmiałaby źle
+      synced = Math.abs(ratio - 1) <= Math.max(0.08, this.host.settings().bpmTolerance / 100); // większa różnica brzmiałaby źle
+      if (synced) this.host.sync(to);
     }
-    this.fade = { from, to, start: this.host.crossfader(), began: now, length, restore: this.host.equalPower() };
+    const bass = length > 0 && this.host.settings().bassSwap ? { from: this.host.low(from), to: this.host.low(to) } : null;
+    if (bass) this.host.setLow(to, CUT); // wchodzący startuje bez basu
+    this.fade = { from, to, start: this.host.crossfader(), began: now, length, bass, restore: this.host.equalPower(), manual: { crossfader: false, a: false, b: false } };
+    this.lastUserFader = null;
+    this.lastUserLow = {};
     this.host.play(to);
+    if (synced) this.host.sync(to); // oba grają: drugie wywołanie wyrównuje fazę beatów
     this.remember(to);
     this.emit();
     this.stepFade(now);
@@ -186,15 +226,28 @@ export class AutomixController {
   private stepFade(now: number) {
     const f = this.fade!;
     const p = f.length > 0 ? Math.min(1, (now - f.began) / f.length) : 1;
-    this.host.setCrossfader(f.start + (sideValue(f.to) - f.start) * p);
+    if (!f.manual.crossfader) this.host.setCrossfader(f.start + (sideValue(f.to) - f.start) * p);
+    if (f.bass) {
+      const swap = smooth((p - 0.35) / 0.3); // zamiana basu w środku przejścia
+      const incoming = f.bass.to, outgoing = Math.min(f.bass.from, CUT);
+      if (!f.manual[f.to]) this.host.setLow(f.to, CUT + (incoming - CUT) * swap);
+      if (!f.manual[f.from]) this.host.setLow(f.from, f.bass.from + (outgoing - f.bass.from) * swap);
+    }
     if (p < 1) return;
+    // ręcznie ustawiony crossfader wciąż może grać starym deckiem - wtedy go nie zatrzymujemy
+    if (f.manual.crossfader && Math.abs(this.host.crossfader() - sideValue(f.to)) > 0.1) {
+      return this.release('Automix wyłączony – oba decki zostają pod Twoją kontrolą.');
+    }
     if (this.host.deck(f.from).playing) this.host.pause(f.from);
+    if (f.bass) this.host.setLow(f.from, NEUTRAL);
     this.remember(f.from);
     f.restore();
     this.fade = null;
     this.lastUserFader = null;
     const pitch = this.host.pitch(f.to);
-    if (this.host.settings().autoSync && Math.abs(pitch) > 0.001) this.ease = { deck: f.to, pitch, began: now };
+    const { autoSync, returnLimit } = this.host.settings();
+    const percent = Math.abs(1 - this.host.deck(f.to).rate) * 100;
+    if (autoSync && Math.abs(pitch) > 0.001 && percent <= returnLimit + 1e-6) this.ease = { deck: f.to, pitch, began: now };
     this.emit();
   }
 

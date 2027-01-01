@@ -13,7 +13,7 @@ export function controlKind(control: string): ControlKind {
 
 type Handler = (e: ControlEvent) => void;
 const registry = new Map<string, Handler>();
-export const uiHooks = { userCrossfader: (_v: number) => {}, record: () => {}, automix: () => {}, load: (_d: DeckId) => {}, scroll: (_delta: number) => {}, toggleLibrary: () => {} };
+export const uiHooks = { userLow: (_d: DeckId, _v: number) => {}, userCrossfader: (_v: number) => {}, record: () => {}, automix: () => {}, load: (_d: DeckId) => {}, scroll: (_delta: number) => {}, toggleLibrary: () => {} };
 
 const press = (fn: () => void): Handler => (e) => { if (e.pressed) fn(); };
 const scratchTimers: Partial<Record<DeckId, number>> = {};
@@ -99,7 +99,10 @@ for (const d of DECKS) {
 
   const ch = (name: string, h: Handler) => registry.set(`mixer.${d}.${name}`, h);
   for (const k of ['trim', 'high', 'mid', 'low', 'filter', 'fader'] as const) {
-    ch(k, (e) => engine.tweakMix((m) => { m.channels[d][k] = e.value; }));
+    ch(k, (e) => {
+      if (k === 'low') uiHooks.userLow(d, e.value);
+      engine.tweakMix((m) => { m.channels[d][k] = e.value; });
+    });
   }
   ch('pfl', press(() => engine.updateMix((m) => { m.channels[d].pfl = !m.channels[d].pfl; })));
   for (const b of ['low', 'mid', 'high'] as EqBand[]) {

@@ -5,6 +5,7 @@ export interface YtTrack { id: string; title: string; uploader: string; duration
 export interface YtPlaylist { id: string; title: string; tracks: YtTrack[] }
 export interface YtProgress { id: string; percent: number }
 export interface CacheInfo { files: number; bytes: number }
+export interface CachePolicy { limitBytes: number; protect: string[] } // identyfikatory filmów
 
 // ---------- biblioteka ----------
 export type SourceType = 'local' | 'youtube';
@@ -37,6 +38,7 @@ export interface TrackMetadata {
   autoGainDb?: number;
   firstSoundTime?: number; // koniec ciszy na początku
   autoCueTime?: number; // pierwsze mocne uderzenie
+  keepPeaks?: boolean; // tylko przy zapisie: waveform jest już w bazie
 }
 
 export interface PlaylistFile {
@@ -109,10 +111,14 @@ export interface MidiMapping {
 export type AutoCueMode = 'off' | 'silence' | 'beat';
 export type KeyLockQuality = 'eco' | 'normal' | 'high';
 export type RecordFormat = 'mp3' | 'wav';
-export interface AutomixSettings { duration: number; lead: number; autoSync: boolean; loopList: boolean }
+export interface AutomixSettings {
+  duration: number; lead: number; autoSync: boolean; loopList: boolean;
+  order: 'list' | 'harmonic'; bpmTolerance: 6 | 10; bassSwap: boolean; returnLimit: number; // %
+}
 export interface Preferences {
   loadLock: boolean; autoGain: boolean; autoCue: AutoCueMode;
   keyLockQuality: KeyLockQuality; recordFormat: RecordFormat; automix: AutomixSettings;
+  cacheLimitGb: 0 | 2 | 5 | 10; cacheProtectPlaylist: boolean; // 0 = bez limitu
 }
 export interface SessionTrackEntry {
   playedAt: string; // HH:MM:SS
@@ -143,6 +149,9 @@ export interface DjApi {
   onYtProgress(cb: (p: YtProgress) => void): () => void;
   cacheInfo(): Promise<CacheInfo>;
   clearCache(): Promise<CacheInfo>;
+  cachePolicy(policy: CachePolicy): Promise<CacheInfo>;
+  clearUnusedCache(protect: string[]): Promise<CacheInfo>;
+  addHistory(sessionStart: number, entry: SessionTrackEntry): Promise<void>;
 
   playlists(): Promise<PlaylistSummary[]>;
   loadPlaylist(id: string): Promise<PlaylistFile>;

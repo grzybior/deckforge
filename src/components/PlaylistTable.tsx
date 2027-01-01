@@ -1,4 +1,5 @@
-import { memo, useState } from 'react';
+import { memo, useDeferredValue, useMemo, useRef, useState } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { engine, DECKS, type DeckId, type TrackSource } from '../audio/AudioEngine';
 import { compatible } from '../audio/KeyAnalyzer';
 import { library, sourceOf } from '../library/store';
@@ -16,6 +17,7 @@ import type { TrackMetadata } from '../../shared/types';
 interface Props { load: (deck: DeckId, make: () => Promise<TrackSource>) => Promise<unknown>; notify: (m: string) => void }
 const DOT: Record<Light, string> = { green: '🟢', yellow: '🟡', red: '🔴' };
 const LABEL: Record<Light, string> = { green: 'Gotowy', yellow: 'Do analizy', red: 'Niedostępny' };
+const ROW = 36; // stała wysokość wiersza
 const fail = (notify: Props['notify']) => (e: Error) => notify(e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
 
 /** Podmiana martwego utworu: nowy plik z dysku albo nowy link YouTube. */
@@ -59,9 +61,16 @@ export const PlaylistTable = memo(function PlaylistTable({ load, notify }: Props
   const playlist = library.current;
   const progress = library.progress;
   const played = session.playedTrackIds;
-  const sortedTracks = sortTracks(playlist?.tracks ?? [], sort, played);
-  const rows = sortedTracks.filter((t) => (filter === 'all' || light(t) === filter) && !(hideDead && t.status === 'unavailable') && !(hidePlayed && played.has(trackKey(t))));
+  const [search, setSearch] = useState('');
+  const query = useDeferredValue(search.trim().toLocaleLowerCase('pl'));
+  const tracks = playlist?.tracks;
+  const sortedTracks = useMemo(() => sortTracks(tracks ?? [], sort, played), [tracks, sort, played]);
+  const rows = useMemo(() => sortedTracks.filter((t) => (filter === 'all' || light(t) === filter)
+    && !(hideDead && t.status === 'unavailable') && !(hidePlayed && played.has(trackKey(t)))
+    && (!query || `${t.title} ${t.artist}`.toLocaleLowerCase('pl').includes(query))), [sortedTracks, filter, hideDead, hidePlayed, played, query]);
   const current = Math.max(0, rows.findIndex((t) => t.id === selected));
+  const scroller = useRef<HTMLDivElement>(null);
+  const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => scroller.current, estimateSize: () => ROW, overscan: 10, getItemKey: (i) => rows[i].id });
 
   const loadTrack = (deck: DeckId, t: TrackMetadata) => {
     if (t.status === 'unavailable') return notify(`Utwór niedostępny: ${t.errorReason}`);
@@ -75,7 +84,7 @@ export const PlaylistTable = memo(function PlaylistTable({ load, notify }: Props
     do { next += Math.sign(d); } while (rows[next]?.status === 'unavailable');
     if (rows[next]) {
       setSelected(rows[next].id);
-      document.querySelector(`[data-track="${rows[next].id}"]`)?.scrollIntoView({ block: 'nearest' });
+      virtual.scrollToIndex(next, { align: 'auto' });
     }
   };
 
@@ -136,6 +145,8 @@ export const PlaylistTable = memo(function PlaylistTable({ load, notify }: Props
             </div>
           )}
           <AutomixButton />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Szukaj w playliście…" aria-label="Szukaj w playliście"
+            onKeyDown={(e) => { if (e.key === 'Escape') { setSearch(''); e.currentTarget.blur(); } }} className="field w-44 px-2 py-1 text-xs select-text" />
           <span className="ml-auto" />
           {(['all', 'green', 'yellow', 'red'] as const).map((f) => (
             <button key={f} className={`btn ${filter === f ? 'btn-on' : ''}`} onClick={() => setFilter(f)}>{f === 'all' ? 'Wszystkie' : `${DOT[f]} ${LABEL[f]}`}</button>
@@ -154,28 +165,31 @@ export const PlaylistTable = memo(function PlaylistTable({ load, notify }: Props
           )}
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {!playlist && <p className="p-4 text-center text-zinc-500">Utwórz playlistę, wczytaj ją z pliku albo wklej link do playlisty w zakładce YouTube.</p>}
-        {playlist && (
-          <div className={`${GRID} sticky top-0 z-10 border-b border-line bg-surface py-1 text-left text-xs text-zinc-400`}>
-            {header('status', '●', 'Status')}
-            {header('played', 'Zagrany', 'Zagrany w sesji')}
-            {header('key', 'Key', 'Tonacja (koło Camelot)')}
-            <span className="flex gap-4">{header('title', 'Tytuł')}{header('artist', 'Artysta')}</span>
-            <span>Źródło</span>
-            {header('duration', 'Czas')}
-            {header('bpm', 'BPM')}
-            <span />
-          </div>
-        )}
-        {rows.map((t, i) => {
+      {replacing && rows.some((t) => t.id === replacing) && <Replace track={rows.find((t) => t.id === replacing)!} close={() => setReplacing('')} notify={notify} />}
+      {!playlist && <p className="p-4 text-center text-zinc-500">Utwórz playlistę, wczytaj ją z pliku albo wklej link do playlisty w zakładce YouTube.</p>}
+      {playlist && (
+        <div className={`${GRID} shrink-0 overflow-hidden border-b border-line border-l-2 border-l-transparent bg-surface py-1 text-left text-xs text-zinc-400 [scrollbar-gutter:stable]`}>
+          {header('status', '●', 'Status')}
+          {header('played', 'Zagrany', 'Zagrany w sesji')}
+          {header('key', 'Key', 'Tonacja (koło Camelot)')}
+          <span className="flex gap-4">{header('title', 'Tytuł')}{header('artist', 'Artysta')}</span>
+          <span>Źródło</span>
+          {header('duration', 'Czas')}
+          {header('bpm', 'BPM')}
+          <span />
+        </div>
+      )}
+      <div ref={scroller} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]">
+        <div className="relative" style={{ height: virtual.getTotalSize() }}>
+        {virtual.getVirtualItems().map((item) => {
+          const i = item.index, t = rows[i];
           const state = light(t);
           const busy = progress.active.includes(t.id);
           const done = played.has(trackKey(t));
           const dim = done ? 'opacity-45' : '';
           return (
-            <div key={t.id} data-track={t.id} className="scroll-mt-8">
-              <div className={`group ${GRID} border-l-2 py-0.5 ${i === current ? 'ring-1 ring-zinc-300/70 ring-inset' : ''} ${onDeck(t)} ${matches(t) ? 'bg-ok/10' : i === current ? 'bg-elevated' : i % 2 ? 'bg-white/[0.02] hover:bg-elevated' : 'hover:bg-elevated'}`} aria-selected={i === current} onClick={() => setSelected(t.id)}>
+            <div key={item.key} data-track={t.id} className="absolute inset-x-0 top-0 overflow-hidden" style={{ height: ROW, transform: `translateY(${item.start}px)` }}>
+              <div className={`group ${GRID} h-full border-l-2 ${i === current ? 'ring-1 ring-zinc-300/70 ring-inset' : ''} ${onDeck(t)} ${matches(t) ? 'bg-ok/10' : i === current ? 'bg-elevated' : i % 2 ? 'bg-white/[0.02] hover:bg-elevated' : 'hover:bg-elevated'}`} aria-selected={i === current} onClick={() => setSelected(t.id)}>
                 <span title={t.errorReason ?? LABEL[state]} className={busy ? 'animate-pulse' : ''}>{DOT[state]}</span>
                 <span className="text-xs whitespace-nowrap text-ok">{done ? '✓ Zagrany' : ''}</span>
                 <span className={dim}><KeyBadge value={parseKey(t.key)} /></span>
@@ -194,10 +208,10 @@ export const PlaylistTable = memo(function PlaylistTable({ load, notify }: Props
                   <button className="btn" title="Usuń z playlisty" onClick={() => library.removeTrack(t.id)}>✕</button>
                 </div>
               </div>
-              {replacing === t.id && <Replace track={t} close={() => setReplacing('')} notify={notify} />}
             </div>
           );
         })}
+        </div>
       </div>
     </div>
   );

@@ -19,6 +19,7 @@ const sourceFromKey = (key: string): Pick<SessionTrackEntry, 'sourceType' | 'pat
 
 export class PlayedTracker {
   history: SessionTrackEntry[] = [];
+  onEntry: (sessionStart: number, entry: SessionTrackEntry) => void = () => {};
   private startedAt: number;
   constructor(private now: () => number = Date.now) {
     this.startedAt = now();
@@ -51,10 +52,12 @@ export class PlayedTracker {
     let changed = false;
     if (!s.logged && info) {
       s.logged = changed = true;
-      this.history.push({
+      const entry: SessionTrackEntry = {
         playedAt: clockTime(new Date(s.entered)), offsetFromSessionStart: elapsed(s.entered - this.startedAt),
         deck: deck.toUpperCase() as 'A' | 'B', ...info(), ...sourceFromKey(key),
-      });
+      };
+      this.history.push(entry);
+      this.onEntry(this.startedAt, entry);
       // próg mógł paść w innej kolejności niż wejścia utworów
       this.history.sort((a, b) => a.offsetFromSessionStart.localeCompare(b.offsetFromSessionStart));
     }

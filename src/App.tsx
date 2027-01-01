@@ -19,6 +19,7 @@ import { TransportBar } from './components/TransportBar';
 import { engine as audio, DECKS } from './audio/AudioEngine';
 import { session } from './library/session';
 import { uiHooks } from './actions';
+import { watchCachePolicy } from './library/cachePolicy';
 import { automix, automixUi } from './automix/automix';
 import { recorder } from './recording/RecorderManager';
 
@@ -104,6 +105,8 @@ export default function App() {
   useEffect(() => {
     engine.onError = notify;
     recorder.onNotice = notify;
+    session.onEntry = (start, entry) => void window.dj.addHistory(start, entry).catch(() => {});
+    let stopCache = () => {};
     const stopFinalize = window.dj.onRecordFinalize(() => void recorder.stop());
     library.onError = notify;
     outputs.onNotice = notify;
@@ -113,6 +116,7 @@ export default function App() {
       await engine.init();
       await keyboard.load();
       await prefs.load();
+      stopCache = watchCachePolicy();
       await library.init();
       stopOutputs = await outputs.start();
       await midi.start();
@@ -126,6 +130,7 @@ export default function App() {
       midi.stop();
       detachKeyboard();
       stopFinalize();
+      stopCache();
       stopOutputs?.();
     };
   }, [notify]);

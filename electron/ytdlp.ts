@@ -218,6 +218,10 @@ export class YtDlp {
     this.jobs.get(id)?.child?.kill();
   }
 
+  activeIds() {
+    return [...this.jobs.keys()];
+  }
+
   cancelAll() {
     this.jobs.forEach((j) => j.child?.kill());
   }

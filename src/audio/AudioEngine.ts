@@ -222,6 +222,7 @@ export class AudioEngine {
       this.d[id].node = node;
       node.port.postMessage({ type: 'quality', value: this.keyLockQuality });
     }
+    await this.startMeters();
     for (const id of DECKS) this.sampleBuffers[id] = BUILTIN_SAMPLES.map((_, i) => makeSample(ctx, i));
     this.applyMix();
     await this.routeOutputs(this.output);
@@ -428,11 +429,28 @@ export class AudioEngine {
 
   level(which: DeckId | 'master'): number {
     if (!this.strips) return 0;
-    const an = which === 'master' ? this.masterAnalyser : this.strips[which].analyser;
-    an.getFloatTimeDomainData(this.meterBuf);
     let peak = 0;
-    for (const v of this.meterBuf) peak = Math.max(peak, Math.abs(v));
+    if (this.meters) peak = this.meters[which === 'a' ? 0 : which === 'b' ? 1 : 2];
+    else { // zapas, gdyby worklet mierników się nie załadował
+      const an = which === 'master' ? this.masterAnalyser : this.strips[which].analyser;
+      an.getFloatTimeDomainData(this.meterBuf);
+      for (const v of this.meterBuf) peak = Math.max(peak, Math.abs(v));
+    }
     return clamp((20 * Math.log10(peak + 1e-6) + 48) / 48);
+  }
+
+  private meters: number[] | null = null;
+  private async startMeters() {
+    try {
+      await this.ctx.audioWorklet.addModule(new URL('deckyt-dsp-processor.js', document.baseURI).href);
+      const node = new AudioWorkletNode(this.ctx, 'deckyt-dsp-processor', { numberOfInputs: 3, numberOfOutputs: 0 });
+      this.strips.a.fx.output.connect(node, 0, 0);
+      this.strips.b.fx.output.connect(node, 0, 1);
+      this.masterAnalyser.connect(node, 0, 2);
+      node.port.onmessage = (e) => { this.meters = e.data.peak; };
+    } catch (e) {
+      console.warn('Mierniki: zapasowy AnalyserNode', e);
+    }
   }
 
   // ---------- ładowanie ----------

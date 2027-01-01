@@ -20,11 +20,13 @@ export const automix = new AutomixController({
     const st = engine.decks[d];
     return {
       loadId: engine.loadId(d), loaded: st.loaded, playing: st.playing, key: st.key, position: engine.position(d),
-      duration: st.duration, soundEnd: st.soundEnd || st.duration, rate: 1 + (st.pitch * st.pitchRange) / 100, bpm: st.bpm,
+      duration: st.duration, soundEnd: st.soundEnd || st.duration, rate: 1 + (st.pitch * st.pitchRange) / 100, bpm: st.bpm, camelot: st.musicalKey?.camelot,
     };
   },
   crossfader: () => engine.mix.crossfader,
   setCrossfader: (v) => engine.tweakMix((m) => { m.crossfader = v; }),
+  low: (d) => engine.mix.channels[d].low,
+  setLow: (d, v) => engine.tweakMix((m) => { m.channels[d].low = v; }),
   equalPower() {
     const curve = engine.mix.curve;
     engine.updateMix((m) => { m.curve = 'smooth'; });
@@ -44,7 +46,7 @@ export const automix = new AutomixController({
     const order = automixUi.order.length ? automixUi.order : [...tracks.keys()];
     return order.flatMap((id) => {
       const t = tracks.get(id);
-      return t ? [{ id, key: trackKey(t), ready: light(t) === 'green' }] : [];
+      return t ? [{ id, key: trackKey(t), ready: light(t) === 'green', bpm: t.bpm, camelot: t.camelot }] : [];
     });
   },
   played: (key) => session.playedTrackIds.has(key),
@@ -53,5 +55,6 @@ export const automix = new AutomixController({
 });
 
 uiHooks.userCrossfader = (v) => automix.userCrossfader(v);
+uiHooks.userLow = (d, v) => automix.userLow(d, v);
 // setInterval (nie rAF): działa równo także, gdy okno jest zasłonięte
 setInterval(() => automix.tick(performance.now() / 1000), 50);

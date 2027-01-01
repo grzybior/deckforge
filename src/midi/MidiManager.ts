@@ -263,6 +263,8 @@ export class MidiManager {
     // ruch fizycznego crossfadera liczy się, nawet gdy soft takeover go jeszcze nie przepuszcza
     if (b.takeover && !this.takeover(b.control, v)) {
       if (b.control === 'mixer.crossfader') uiHooks.userCrossfader(v);
+      const low = /^mixer\.([ab])\.low$/.exec(b.control);
+      if (low) uiHooks.userLow(low[1] as 'a' | 'b', v);
       return;
     }
     dispatch(b.control, { value: v });

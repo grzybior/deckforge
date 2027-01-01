@@ -2,7 +2,7 @@
 import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib';
 
 export interface ZipEntry { name: string; data: Buffer }
-const MAX_ENTRY = 60 * 1024 * 1024;
+const MAX_ENTRY = 200 * 1024 * 1024;
 const MAX_TOTAL = 500 * 1024 * 1024;
 
 export function zip(entries: ZipEntry[], now = new Date()): Buffer {

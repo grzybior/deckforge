@@ -6,7 +6,7 @@ import { AutomixButton } from './AutomixButton';
 import { useUpdates } from './updates';
 import { midi } from '../midi/MidiManager';
 
-export type SettingsTab = 'Audio / Wyjścia' | 'Klawiatura' | 'MIDI' | 'Odtwarzanie' | 'Automix' | 'Nagrywanie' | 'Biblioteka / Dane' | 'Aktualizacje';
+export type SettingsTab = 'Audio / Wyjścia' | 'Klawiatura' | 'MIDI' | 'Odtwarzanie' | 'Automix' | 'Nagrywanie' | 'Biblioteka / Dane' | 'Pamięć i Cache' | 'Aktualizacje';
 interface Props { full: boolean; learn: boolean; toggleFull: () => void; toggleLearn: () => void; openSettings: (tab: SettingsTab) => void }
 
 const ICONS = {
