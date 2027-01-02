@@ -37,6 +37,15 @@ export function controlValue(control: string): number {
   return (engine.decks[a as 'a' | 'b'].pitch + 1) / 2;
 }
 
+/** Kontroler (np. Starlight) przełącza tryb padów sprzętowo - ekran idzie za nim. */
+function followPads(control: string) {
+  const m = /^([ab])\.(hotcue|hotcueClear|loopPad|loopPadShift|fx|fxSelect|sampler)\d$/.exec(control);
+  if (!m) return;
+  const deck = m[1] as 'a' | 'b';
+  const mode = m[2].startsWith('hotcue') ? 'hotcue' : m[2].startsWith('loop') ? 'loop' : m[2].startsWith('fx') ? 'fx' : 'sampler';
+  if (engine.decks[deck].padMode !== mode) engine.patchDeck(deck, { padMode: mode });
+}
+
 export function ledState(control: string): boolean {
   const [a, b, c] = control.split('.');
   if (a === 'mixer') {
@@ -259,7 +268,19 @@ export class MidiManager {
     return pass;
   }
 
+  /** Położenie fizycznej kontrolki, która czeka na "przejęcie" (soft takeover); null = zsynchronizowana. */
+  waiting(control: string): number | null {
+    const s = this.pickup.get(control);
+    return s && s.applied === null ? s.last : null;
+  }
+
+  /** Który z dwóch trybów pokrętła (Bass/Filter na Starlight) był ostatnio używany. */
+  knobMode: Partial<Record<'a' | 'b', 'low' | 'filter'>> = {};
+
   private absolute(b: MidiBinding, v: number) {
+    const knob = /^mixer\.([ab])\.(low|filter)$/.exec(b.control);
+    if (knob) this.knobMode[knob[1] as 'a' | 'b'] = knob[2] as 'low' | 'filter';
+
     // ruch fizycznego crossfadera liczy się, nawet gdy soft takeover go jeszcze nie przepuszcza
     if (b.takeover && !this.takeover(b.control, v)) {
       if (b.control === 'mixer.crossfader') uiHooks.userCrossfader(v);
@@ -296,6 +317,7 @@ export class MidiManager {
       return;
     }
     const ticksPerRev = this.mappingFor(device)?.jogTicksPerRev;
+    if (b.mode === 'button' && m.pressed) followPads(b.control);
     if (b.mode === 'button') dispatch(b.control, { pressed: m.pressed });
     else if (b.mode === 'absolute') {
       const v = m.type === 'cc' ? m.value / 127 : m.value;

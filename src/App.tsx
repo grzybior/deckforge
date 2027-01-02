@@ -174,15 +174,17 @@ export default function App() {
   }, [learn]);
 
   return (
-    <div className={`grid h-full grid-cols-[minmax(0,1fr)] gap-1.5 p-2 ${full ? 'grid-rows-[auto_auto_minmax(0,1fr)]' : 'grid-rows-[auto_minmax(4.5rem,7rem)_auto_minmax(0,1fr)]'} ${learn ? 'learn' : ''}`}>
-      <TopBar full={full} learn={learn} toggleFull={toggleFull} toggleLearn={toggleLearn} openSettings={openSettings} />
-      {!full && <BeatgridWaveform />}
+    <div className={`grid h-full grid-cols-[minmax(0,1fr)] gap-1.5 overflow-hidden p-1.5 ${full ? 'grid-rows-[auto_auto_minmax(0,1fr)]' : 'grid-rows-[auto_minmax(0,53fr)_minmax(0,47fr)]'} ${learn ? 'learn' : ''}`}>
+      <TopBar learn={learn} toggleLearn={toggleLearn} openSettings={openSettings} />
       {!full && (
-        <main className="grid min-h-0 grid-cols-[minmax(0,1fr)_22rem_minmax(0,1fr)] gap-2">
-          <DeckView deck="a" onDropFile={dropOnDeck} onDropSample={loadSample} />
-          <Mixer />
-          <DeckView deck="b" onDropFile={dropOnDeck} onDropSample={loadSample} />
-        </main>
+        <div className="flex min-h-0 flex-col gap-1.5">
+          <div className="flex h-[6.5rem] shrink-0 flex-col"><BeatgridWaveform /></div>
+          <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_18rem_minmax(0,1fr)] gap-1.5">
+            <DeckView deck="a" onDropFile={dropOnDeck} onDropSample={loadSample} />
+            <Mixer />
+            <DeckView deck="b" onDropFile={dropOnDeck} onDropSample={loadSample} />
+          </main>
+        </div>
       )}
       {full && <TransportBar />}
       <Browser full={full} toggleFull={toggleFull} items={items} addItems={addItems} dropFiles={dropFiles} load={load} notify={notify} />

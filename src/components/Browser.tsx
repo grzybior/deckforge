@@ -10,6 +10,7 @@ import { KeyBadge } from './KeyBadge';
 import { PlaylistTable } from './PlaylistTable';
 import { LoadButtons } from './LoadButtons';
 import { fmtTime, usePlaying, useSession } from './hooks';
+import { dragRow } from '../ui/dragTrack';
 import { session } from '../library/session';
 import type { CacheInfo, LocalFile, SearchSource, YtResult } from '../../shared/types';
 
@@ -35,7 +36,7 @@ const isUrl = (s: string) => /^https?:\/\//i.test(s.trim());
 type Tab = 'local' | 'yt' | 'playlists';
 
 export const Browser = memo(function Browser({ full, toggleFull, items, addItems, dropFiles, load, notify }: Props) {
-  const [tab, setTab] = useState<Tab>('local');
+  const [tab, setTab] = useState<Tab>('playlists');
   const [selected, setSelected] = useState(0);
   const [query, setQuery] = useState('');
   const [source, setSource] = useState<SearchSource>('youtube');
@@ -107,6 +108,7 @@ export const Browser = memo(function Browser({ full, toggleFull, items, addItems
         return;
       }
       setResults(await window.dj.ytSearch(query, source));
+      setTab('yt');
       setSelected(0);
     } catch (err) {
       notify(message(err));
@@ -131,13 +133,14 @@ export const Browser = memo(function Browser({ full, toggleFull, items, addItems
 
   const drop = (e: DragEvent) => {
     e.preventDefault();
+    if (!e.dataTransfer.files.length) return; // np. przeciągnięty wiersz z listy
     void dropFiles([...e.dataTransfer.files]).then((added) => {
       if (tab === 'playlists') void library.add(added.map(localTrack));
       else setTab('local');
     });
   };
 
-  const row = (i: number, match: boolean) => `flex items-center gap-2 border-b border-zinc-900 px-2 py-1 ${i === selected ? 'ring-1 ring-zinc-300/70 ring-inset' : ''} ${match ? 'bg-ok/10' : i === selected ? 'bg-elevated' : i % 2 ? 'bg-white/[0.02] hover:bg-elevated' : 'hover:bg-elevated'}`;
+  const row = (i: number, match: boolean) => `flex items-center gap-2 border-b border-subtle px-2 py-1 ${i === selected ? 'ring-1 ring-zinc-300/70 ring-inset' : ''} ${match ? 'bg-ok/10' : i === selected ? 'bg-elevated' : i % 2 ? 'bg-white/[0.02] hover:bg-elevated' : 'hover:bg-elevated'}`;
   const loadButtons = (fn: (d: DeckId) => void) => <LoadButtons onLoad={fn} />;
   const tabButton = (t: Tab, label: string) => (
     <button className={`btn ${tab === t ? 'btn-on' : ''}`} onClick={() => { setTab(t); setSelected(0); }}>{label}</button>
@@ -146,33 +149,31 @@ export const Browser = memo(function Browser({ full, toggleFull, items, addItems
   return (
     <section className="panel flex min-h-0 min-w-0 flex-col overflow-hidden text-sm" onDragOver={(e) => e.preventDefault()} onDrop={drop}>
       <div className="flex items-center gap-2 border-b border-subtle p-1.5">
-        {tabButton('local', 'Pliki lokalne')}
-        {tabButton('yt', 'YouTube / YT Music')}
         {tabButton('playlists', 'Playlisty')}
+        {tabButton('yt', 'YouTube / YT Music')}
+        {tabButton('local', 'Pliki lokalne')}
         {tab === 'local' && (
           <>
             <button className="btn" onClick={() => void window.dj.pickFiles().then((f) => addItems(f.map(localItem)))}>+ Dodaj pliki…</button>
             <button className="btn" disabled={!!analysing} onClick={() => void analyseKeys()}>{analysing ? `Analiza ${analysing}` : 'Analizuj tonacje'}</button>
           </>
         )}
-        {tab === 'yt' && (
-          <form onSubmit={search} className="flex flex-1 gap-2">
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Fraza, link do utworu lub playlisty (list=…)"
-              className="min-w-0 flex-1 field px-2 py-1 select-text" />
-            <select value={source} onChange={(e) => { e.currentTarget.blur(); setSource(e.target.value as SearchSource); }} className="btn">
-              <option value="youtube">YouTube</option>
-              <option value="ytmusic">YT Music</option>
-            </select>
-            {isUrl(query) && !/[?&]list=/.test(query) ? loadButtons((d) => void loadYt(d, query.trim()))
-              : <button className="btn" disabled={busy}>{busy ? 'Pobieram…' : isUrl(query) ? 'Importuj playlistę' : 'Szukaj'}</button>}
-          </form>
-        )}
-        <span className="ml-auto text-xs text-zinc-500">Cache: {cache.files} plik(ów), {(cache.bytes / 1048576).toFixed(0)} MB</span>
-        <button className="btn btn-on" title="Skrót: Tab" onClick={(e) => { e.currentTarget.blur(); toggleFull(); }}>{full ? '⤡ Pokaż decki' : '⤢ Powiększ playlistę'}</button>
-        <button className="btn" onClick={() => window.dj.clearCache().then(setCache).then(() => setResults((r) => r.map((x) => ({ ...x, cached: false })))).catch((e) => notify(message(e)))}>Wyczyść cache</button>
+        <form onSubmit={search} className="ml-auto flex min-w-0 max-w-[44rem] flex-1 justify-end gap-1">
+          <input value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Szukaj w YouTube lub wklej link"
+            placeholder="Szukaj w YouTube albo wklej link do utworu / playlisty…" className="field min-w-0 flex-1 px-2.5 py-1 text-xs select-text" />
+          <select value={source} onChange={(e) => { e.currentTarget.blur(); setSource(e.target.value as SearchSource); }} className="btn">
+            <option value="youtube">YouTube</option>
+            <option value="ytmusic">YT Music</option>
+          </select>
+          {isUrl(query) && !/[?&]list=/.test(query) ? loadButtons((d) => void loadYt(d, query.trim()))
+            : <button className="btn" disabled={busy}>{busy ? 'Pobieram…' : isUrl(query) ? 'Importuj playlistę' : 'Szukaj'}</button>}
+        </form>
+        <span className="text-xs whitespace-nowrap text-zinc-500" title="Pamięć audio z YouTube (Ustawienia → Pamięć i Cache)">Cache {(cache.bytes / 1048576).toFixed(0)} MB</span>
+        <button className={`btn whitespace-nowrap ${full ? 'btn-on' : ''}`} title="Skrót: Tab" aria-pressed={full} onClick={(e) => { e.currentTarget.blur(); toggleFull(); }}>{full ? '⤡ Pokaż decki' : '⤢ Powiększ bibliotekę'}</button>
       </div>
       {tab === 'playlists' ? <PlaylistTable load={load} notify={notify} /> : (
         <div className="min-h-0 flex-1 overflow-y-auto">
+          {tab === 'yt' && !results.length && <p className="p-4 text-center text-zinc-500">Wpisz frazę u góry albo wklej link z YouTube / YT Music.</p>}
           {tab === 'local' && !items.length && (
             <div className="flex h-full min-h-0 flex-col items-center justify-center gap-2 p-2 text-zinc-500">
               <img src="./assets/empty-rings.jpg" alt="" className="h-32 min-h-0 shrink rounded-full object-cover" />
@@ -180,7 +181,7 @@ export const Browser = memo(function Browser({ full, toggleFull, items, addItems
             </div>
           )}
           {tab === 'local' && items.map((it, i) => (
-            <div key={it.key} data-row={i} className={row(i, matches(it.key))} onClick={() => setSelected(i)}>
+            <div key={it.key} data-row={i} {...dragRow((d) => void load(d, () => localSource(it)))} className={row(i, matches(it.key))} onClick={() => setSelected(i)}>
               <KeyBadge value={readKey(it.key)} />
               <span className={`flex-1 truncate ${played(it.key) ? 'opacity-50' : ''}`}>{it.name}</span>
               {playedMark(it.key)}
@@ -190,7 +191,7 @@ export const Browser = memo(function Browser({ full, toggleFull, items, addItems
             </div>
           ))}
           {tab === 'yt' && results.map((r, i) => (
-            <div key={`${r.id}-${i}`} data-row={i} className={row(i, matches(`yt:${r.id}`))} onClick={() => setSelected(i)}>
+            <div key={`${r.id}-${i}`} data-row={i} {...dragRow((d) => void loadYt(d, r.id))} className={row(i, matches(`yt:${r.id}`))} onClick={() => setSelected(i)}>
               <KeyBadge value={readKey(`yt:${r.id}`)} />
               <img src={`https://i.ytimg.com/vi/${r.id}/default.jpg`} alt="" className="h-8 w-11 rounded object-cover" />
               <span className={`flex-1 truncate ${played(`yt:${r.id}`) ? 'opacity-50' : ''}`}>{r.title} <span className="text-zinc-500">{r.uploader}</span></span>

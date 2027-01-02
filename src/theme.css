@@ -1,0 +1,16 @@
+/* Tokeny "DJ cockpit". Tailwind 4 nie używa tailwind.config.js - wszystkie kolory i fonty są tutaj. */
+@theme {
+  --color-base: #0b0d11;
+  --color-surface: #13161c;
+  --color-elevated: #1a1e26;
+  --color-subtle: rgba(255, 255, 255, 0.07);
+  --color-line: rgba(255, 255, 255, 0.13);
+  --color-deck-a: #00e5ff;
+  --color-deck-b: #ff9f1c;
+  --color-ok: #10b981;
+  --color-sync: #a3e635;
+  --color-amber: #fbbf24;
+  --color-warn: #f43f5e;
+  --font-sans: "Inter Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", Consolas, monospace;
+}

@@ -10,7 +10,7 @@ export function LoadButtons({ onLoad }: { onLoad: (deck: DeckId) => void }) {
       {DECKS.map((d) => {
         const locked = engine.isLocked(d);
         return (
-          <button key={d} className={`btn whitespace-nowrap ${d === 'a' ? '!border-deck-a' : '!border-deck-b'} ${locked ? 'opacity-40' : ''}`}
+          <button key={d} className={`btn !rounded-full whitespace-nowrap ${d === 'a' ? '!border-deck-a' : '!border-deck-b'} ${locked ? 'opacity-40' : ''}`}
             title={locked ? `Deck ${d.toUpperCase()} gra (Load Lock)` : `Załaduj na deck ${d.toUpperCase()}`}
             onClick={() => onLoad(d)}>
             {locked ? '🔒 ' : ''}Load {d.toUpperCase()}

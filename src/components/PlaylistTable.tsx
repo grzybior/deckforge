@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useMemo, useRef, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { engine, DECKS, type DeckId, type TrackSource } from '../audio/AudioEngine';
 import { compatible } from '../audio/KeyAnalyzer';
@@ -13,11 +13,13 @@ import { KeyBadge } from './KeyBadge';
 import { LoadButtons } from './LoadButtons';
 import { fmtTime, useLibrary, usePlaying, useSession } from './hooks';
 import type { TrackMetadata } from '../../shared/types';
+import { dragRow } from '../ui/dragTrack';
 
 interface Props { load: (deck: DeckId, make: () => Promise<TrackSource>) => Promise<unknown>; notify: (m: string) => void }
 const DOT: Record<Light, string> = { green: '🟢', yellow: '🟡', red: '🔴' };
 const LABEL: Record<Light, string> = { green: 'Gotowy', yellow: 'Do analizy', red: 'Niedostępny' };
-const ROW = 36; // stała wysokość wiersza
+// stała wysokość wiersza: 36 px przy 1080p, rośnie razem z całym UI (rem) na większych ekranach
+const rowHeight = () => Math.max(36, Math.round(parseFloat(getComputedStyle(document.documentElement).fontSize) * 2.25));
 const fail = (notify: Props['notify']) => (e: Error) => notify(e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
 
 /** Podmiana martwego utworu: nowy plik z dysku albo nowy link YouTube. */
@@ -70,7 +72,15 @@ export const PlaylistTable = memo(function PlaylistTable({ load, notify }: Props
     && (!query || `${t.title} ${t.artist}`.toLocaleLowerCase('pl').includes(query))), [sortedTracks, filter, hideDead, hidePlayed, played, query]);
   const current = Math.max(0, rows.findIndex((t) => t.id === selected));
   const scroller = useRef<HTMLDivElement>(null);
-  const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => scroller.current, estimateSize: () => ROW, overscan: 10, getItemKey: (i) => rows[i].id });
+  const [row, setRow] = useState(rowHeight);
+  const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => scroller.current, estimateSize: () => row, overscan: 10, getItemKey: (i) => rows[i].id });
+
+  useEffect(() => {
+    const resize = () => setRow(rowHeight());
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
+  useEffect(() => virtual.measure(), [row, virtual]);
 
   const loadTrack = (deck: DeckId, t: TrackMetadata) => {
     if (t.status === 'unavailable') return notify(`Utwór niedostępny: ${t.errorReason}`);
@@ -188,11 +198,11 @@ export const PlaylistTable = memo(function PlaylistTable({ load, notify }: Props
           const done = played.has(trackKey(t));
           const dim = done ? 'opacity-45' : '';
           return (
-            <div key={item.key} data-track={t.id} className="absolute inset-x-0 top-0 overflow-hidden" style={{ height: ROW, transform: `translateY(${item.start}px)` }}>
+            <div key={item.key} data-track={t.id} {...dragRow((d) => loadTrack(d, t))} className="absolute inset-x-0 top-0 overflow-hidden" style={{ height: row, transform: `translateY(${item.start}px)` }}>
               <div className={`group ${GRID} h-full border-l-2 ${i === current ? 'ring-1 ring-zinc-300/70 ring-inset' : ''} ${onDeck(t)} ${matches(t) ? 'bg-ok/10' : i === current ? 'bg-elevated' : i % 2 ? 'bg-white/[0.02] hover:bg-elevated' : 'hover:bg-elevated'}`} aria-selected={i === current} onClick={() => setSelected(t.id)}>
                 <span title={t.errorReason ?? LABEL[state]} className={busy ? 'animate-pulse' : ''}>{DOT[state]}</span>
                 <span className="text-xs whitespace-nowrap text-ok">{done ? '✓ Zagrany' : ''}</span>
-                <span className={dim}><KeyBadge value={parseKey(t.key)} /></span>
+                <span className={`${dim} ${matches(t) ? 'rounded-full shadow-[0_0_.6rem_var(--color-sync)]' : ''}`} title={matches(t) ? 'Pasuje harmonicznie do grającego utworu' : undefined}><KeyBadge value={parseKey(t.key)} /></span>
                 <span className={`min-w-0 truncate ${dim}`} title={t.errorReason}>{t.title} <span className="text-zinc-500">{t.artist}</span></span>
                 <span className="text-xs text-zinc-500">{t.sourceType === 'youtube' ? 'YT' : 'plik'}</span>
                 <span className={`text-xs tabular-nums ${dim}`}>{t.duration ? fmtTime(t.duration) : '—'}</span>

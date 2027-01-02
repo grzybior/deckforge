@@ -86,6 +86,21 @@ też mapowanie Numark Party Mix (z tego samego źródła).
 „MIDI Learn” → kliknij kontrolkę na ekranie → porusz elementem na kontrolerze. Zapis:
 `%APPDATA%\deckYT\midi-mappings.json`. Własne przypisania mają pierwszeństwo przed presetem. Esc kończy.
 
+## Wersja 1.7: nowy układ
+Jeden ekran bez przewijania okna; cały interfejs skaluje się w `rem` (od 720p po 4K).
+
+```
+Normalny                                   Powiększona biblioteka (Tab)
+┌ TopBar: stan MIDI/Audio/yt-dlp · REC ┐   ┌ TopBar ───────────────────────┐
+├ BeatgridWaveform: A nad B            ┤   ├ TransportBar: A ▶ · B ▶ · -czas┤
+├ DeckView A │ Mixer │ DeckView B      ┤   ├ Browser (reszta ekranu)       ┤
+├ Browser: szukaj · playlisty · tabela ┤   └───────────────────────────────┘
+└──────────────────────────────────────┘
+```
+- Kolory i fonty: `src/theme.css`. Deck B to lustrzane odbicie tego samego `DeckView`.
+- Pady mają tryby HOT CUE / LOOP / FX / SAMPLER; po naciśnięciu pada na Starlight ekran przełącza tryb sam.
+- Utwór z listy można przeciągnąć na deck. Przerywana kreska przy pitch pokazuje, gdzie stoi fizyczny fader.
+
 ## Wersja 1.6: Smart Automix, duże biblioteki, cache
 - **Automix:** Ustawienia → Automix: kolejność po kolei lub Smart Harmonic (Camelot + BPM), Auto-Sync z wyrównaniem
   beatów, Bass Swap, powrót do oryginalnego tempa. Crossfader lub Low ruszone w trakcie przejścia przejmujesz Ty.

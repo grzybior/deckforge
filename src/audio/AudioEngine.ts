@@ -9,6 +9,7 @@ import { compressWave, keyLabel, toHotCues } from '../library/track';
 import type { AutoCueMode, KeyLockQuality, OutputSettings, SavedLoop, TrackMetadata } from '../../shared/types';
 import { FxUnit, FX_VARIANTS, ROLL_BEATS, initialFx, type FxState } from './effects';
 
+export type PadMode = 'hotcue' | 'loop' | 'fx' | 'sampler';
 export type DeckId = 'a' | 'b';
 export const DECKS: DeckId[] = ['a', 'b'];
 export const PITCH_RANGES = [8, 10, 16, 100] as const;
@@ -29,7 +30,7 @@ export interface DeckState {
   pitch: number; // -1..1 położenie fadera
   pitchRange: number; // procent
   cuePoint: number; hotCues: (number | null)[]; loop: Loop | null; loopIn: number | null;
-  scratchMode: boolean; synced: boolean; padMode: 'hotcue' | 'loop';
+  scratchMode: boolean; synced: boolean; padMode: PadMode;
   fx: FxState; samples: string[]; samplePlaying: boolean[];
   autoGainDb: number | null; firstSound: number; soundEnd: number; quantize: boolean;
 }
@@ -427,10 +428,12 @@ export class AudioEngine {
     this.emit();
   }
 
-  level(which: DeckId | 'master'): number {
+  /** channel: 0 = lewy, 1 = prawy; bez niego głośniejszy z obu. */
+  level(which: DeckId | 'master', channel?: 0 | 1): number {
     if (!this.strips) return 0;
     let peak = 0;
-    if (this.meters) peak = this.meters[which === 'a' ? 0 : which === 'b' ? 1 : 2];
+    const n = which === 'a' ? 0 : which === 'b' ? 1 : 2;
+    if (this.meters) peak = channel === undefined || !this.metersLR ? this.meters[n] : this.metersLR[n * 2 + channel];
     else { // zapas, gdyby worklet mierników się nie załadował
       const an = which === 'master' ? this.masterAnalyser : this.strips[which].analyser;
       an.getFloatTimeDomainData(this.meterBuf);
@@ -440,6 +443,7 @@ export class AudioEngine {
   }
 
   private meters: number[] | null = null;
+  private metersLR: number[] | null = null;
   private async startMeters() {
     try {
       await this.ctx.audioWorklet.addModule(new URL('deckyt-dsp-processor.js', document.baseURI).href);
@@ -447,7 +451,7 @@ export class AudioEngine {
       this.strips.a.fx.output.connect(node, 0, 0);
       this.strips.b.fx.output.connect(node, 0, 1);
       this.masterAnalyser.connect(node, 0, 2);
-      node.port.onmessage = (e) => { this.meters = e.data.peak; };
+      node.port.onmessage = (e) => { this.meters = e.data.peak; this.metersLR = e.data.lr; };
     } catch (e) {
       console.warn('Mierniki: zapasowy AnalyserNode', e);
     }

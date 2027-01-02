@@ -82,7 +82,7 @@ function Lane({ deck }: { deck: DeckId }) {
   const release = () => { drag.current = null; engine.scratchEnd(deck); };
   return (
     <div className={`deck-${deck} flex min-h-0 flex-1 items-stretch gap-1`}>
-      <span className={`flex w-6 items-center justify-center text-lg font-black ${deck === 'a' ? 'text-deck-a' : 'text-deck-b'}`}>{deck.toUpperCase()}</span>
+      <span className={`flex w-5 items-center justify-center text-sm font-black ${deck === 'a' ? 'text-deck-a' : 'text-deck-b'}`}>{deck.toUpperCase()}</span>
       <div className="relative min-h-0 min-w-0 flex-1">
       <canvas ref={ref} className="absolute inset-0 h-full w-full cursor-ew-resize touch-none rounded-md bg-[#050507]"
         onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = e.clientX; engine.scratchStart(deck); }}
@@ -93,11 +93,12 @@ function Lane({ deck }: { deck: DeckId }) {
         }}
         onPointerUp={release} onPointerCancel={release} />
       </div>
-      <div className="grid w-44 grid-cols-6 content-center gap-0.5" title="Korekta siatki rytmu">
-        <Btn control={`${deck}.gridLeft`} className="col-span-2 !px-1">◀ GRID</Btn>
-        <Btn control={`${deck}.beatOne`} className="col-span-2 !px-1">BEAT 1</Btn>
-        <Btn control={`${deck}.gridRight`} className="col-span-2 !px-1">GRID ▶</Btn>
-        <Btn control={`${deck}.tap`} className="col-span-6 !py-0.5">TAP BPM</Btn>
+      <div className="flex w-36 flex-col justify-center gap-0.5" title="Korekta siatki rytmu">
+        <div className="grid grid-cols-[1fr_auto_1fr] gap-0.5">
+          <Btn control={`${deck}.gridLeft`} className="!px-1">◀</Btn>
+          <Btn control={`${deck}.beatOne`} className="!px-2">BEAT 1</Btn>
+          <Btn control={`${deck}.gridRight`} className="!px-1">▶</Btn>
+        </div>
       </div>
     </div>
   );
@@ -106,7 +107,7 @@ function Lane({ deck }: { deck: DeckId }) {
 export const BeatgridWaveform = memo(function BeatgridWaveform() {
   useEngine();
   return (
-    <section className="panel flex min-h-0 flex-col gap-1 p-1">
+    <section className="panel flex min-h-0 flex-1 flex-col gap-0.5 p-1">
       <Lane deck="a" />
       <Lane deck="b" />
     </section>

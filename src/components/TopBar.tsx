@@ -1,59 +1,63 @@
-import { memo } from 'react';
+import { memo, useSyncExternalStore } from 'react';
 import { usePrefs, useMidi } from './hooks';
 import { prefs } from '../library/prefs';
 import { RecButton } from './RecButton';
 import { AutomixButton } from './AutomixButton';
 import { useUpdates } from './updates';
 import { midi } from '../midi/MidiManager';
+import { outputs } from '../audio/outputController';
 
 export type SettingsTab = 'Audio / Wyjścia' | 'Klawiatura' | 'MIDI' | 'Odtwarzanie' | 'Automix' | 'Nagrywanie' | 'Biblioteka / Dane' | 'Pamięć i Cache' | 'Aktualizacje';
-interface Props { full: boolean; learn: boolean; toggleFull: () => void; toggleLearn: () => void; openSettings: (tab: SettingsTab) => void }
+interface Props { learn: boolean; toggleLearn: () => void; openSettings: (tab: SettingsTab) => void }
 
-const ICONS = {
-  expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
-  audio: 'M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z',
-  keys: 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M8 14h8',
-  gear: 'M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M20 18h0M14 4v4M6 10v4M16 16v4',
-};
-function Icon({ name }: { name: keyof typeof ICONS }) {
-  return <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={ICONS[name]} /></svg>;
+const Dot = ({ color }: { color: string }) => <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${color}`} />;
+const pill = 'flex h-6 items-center gap-1.5 rounded-full border border-subtle bg-surface px-2.5 text-xs whitespace-nowrap text-zinc-400 hover:border-line';
+
+/** Czy odsłuch (Cue) ma osobne wyjście od Mastera. */
+function AudioPill({ open }: { open: () => void }) {
+  const status = useSyncExternalStore(outputs.subscribe, () => outputs.summary());
+  return (
+    <button className={pill} onClick={open} title="Audio / Wyjścia">
+      <Dot color={status === 'dual' ? 'bg-ok' : 'bg-zinc-600'} />{status === 'dual' ? 'Master + Cue' : 'Tylko Master'}
+    </button>
+  );
 }
-const Dot = ({ color }: { color: string }) => <span className={`h-1.5 w-1.5 rounded-full ${color}`} />;
 
-export const TopBar = memo(function TopBar({ full, learn, toggleFull, toggleLearn, openSettings }: Props) {
+export const TopBar = memo(function TopBar({ learn, toggleLearn, openSettings }: Props) {
   useMidi();
   const { loadLock: locked, autoGain } = usePrefs();
-  const { ytdlp } = useUpdates();
+  const { ytdlp, app } = useUpdates();
   const busy = ['checking', 'downloading', 'verifying'].includes(ytdlp.phase);
-  const button = 'btn flex items-center gap-1.5';
+  const newVersion = ['available', 'downloading', 'downloaded'].includes(app.phase);
   return (
-    <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-      <div className="flex items-center gap-2">
-        <img src="./assets/deckyt-logo.png" alt="" className="h-6 w-6" />
-        <h1 className="text-[1rem] font-extrabold tracking-wide">deck<span className="text-deck-a">YT</span></h1>
-      </div>
-      <div className="flex min-w-0 items-center gap-4 text-xs text-zinc-400">
-        {learn ? (
-          <span className="text-deck-b">{midi.learning ? `Porusz kontrolką na kontrolerze → ${midi.learning}` : 'Kliknij kontrolkę w programie (Esc = koniec)'}</span>
-        ) : (
-          <>
-            <span className="flex max-w-80 items-center gap-1.5 truncate"><Dot color={midi.devices.length ? 'bg-ok' : 'bg-zinc-600'} />{midi.devices.length ? midi.devices.join(', ') : 'MIDI: brak kontrolera'}</span>
-            <span className="flex items-center gap-1.5" title={ytdlp.message}><Dot color={ytdlp.phase === 'error' ? 'bg-warn' : busy ? 'bg-deck-b' : 'bg-ok'} />yt-dlp</span>
-          </>
-        )}
-      </div>
-      <nav className="flex justify-end gap-1 whitespace-nowrap">
+    <header className="flex h-8 min-w-0 items-center gap-2">
+      <img src="./assets/deckyt-logo.png" alt="" className="h-5 w-5" />
+      <h1 className="mr-1 text-[0.95rem] font-extrabold tracking-wide">deck<span className="text-deck-a">YT</span></h1>
+      {learn ? (
+        <span className="truncate text-xs text-deck-b">{midi.learning ? `Porusz kontrolką na kontrolerze → ${midi.learning}` : 'Kliknij kontrolkę w programie (Esc = koniec)'}</span>
+      ) : (
+        <>
+          <button className={`${pill} min-w-0`} onClick={() => openSettings('MIDI')} title={midi.devices.join(', ') || 'MIDI: brak kontrolera'}>
+            <Dot color={midi.devices.length ? 'bg-ok' : 'bg-zinc-600'} /><span className="max-w-44 truncate">{midi.devices.join(', ') || 'MIDI'}</span>
+          </button>
+          <AudioPill open={() => openSettings('Audio / Wyjścia')} />
+          <button className={`${pill} relative overflow-hidden`} onClick={() => openSettings('Aktualizacje')} title={ytdlp.message}>
+            <Dot color={ytdlp.phase === 'error' ? 'bg-warn' : busy ? 'bg-amber' : 'bg-ok'} />yt-dlp
+            {ytdlp.version && <span className="tabular-nums text-zinc-500">{ytdlp.version}</span>}
+            {busy && <span className={`absolute bottom-0 left-0 h-0.5 bg-ok ${ytdlp.indeterminate ? 'indeterminate w-1/3' : ''}`} style={ytdlp.indeterminate ? undefined : { width: `${ytdlp.progress}%` }} />}
+          </button>
+        </>
+      )}
+      <nav className="ml-auto flex shrink-0 gap-1 whitespace-nowrap">
         <RecButton />
-        <AutomixButton />
-        <button className={`${button} ${locked ? 'btn-on' : ''}`} aria-pressed={locked} title="Chroń grający deck przed załadowaniem nowego utworu"
-          onClick={(e) => { e.currentTarget.blur(); prefs.set({ loadLock: !locked }); }}>{locked ? '🔒' : '🔓'} Load Lock</button>
-        <button className={`${button} ${autoGain ? 'btn-on' : ''}`} aria-pressed={autoGain} title="Wyrównywanie głośności utworów"
+        <button className={`btn ${autoGain ? 'btn-on' : ''}`} aria-pressed={autoGain} title="Wyrównywanie głośności utworów"
           onClick={(e) => { e.currentTarget.blur(); prefs.set({ autoGain: !autoGain }); }}>Auto-Gain</button>
-        <button className={button} title="Powiększ playlistę / pokaż decki (Tab)" onClick={(e) => { e.currentTarget.blur(); toggleFull(); }}><Icon name="expand" /><span className="max-[1700px]:hidden">{full ? 'Pokaż decki' : 'Powiększ playlistę'}</span></button>
-        <button className={button} title="Audio / Wyjścia" onClick={() => openSettings('Audio / Wyjścia')}><Icon name="audio" /><span className="max-[1700px]:hidden">Audio / Wyjścia</span></button>
-        <button className={button} title="Klawiatura" onClick={() => openSettings('Klawiatura')}><Icon name="keys" /><span className="max-[1700px]:hidden">Klawiatura</span></button>
-        <button className={`${button} ${learn ? 'btn-on' : ''}`} onClick={toggleLearn}>MIDI Learn</button>
-        <button className={button} onClick={() => openSettings('Aktualizacje')}><Icon name="gear" />Ustawienia</button>
+        <button className={`btn ${locked ? 'btn-on' : ''}`} aria-pressed={locked} title="Chroń grający deck przed załadowaniem nowego utworu"
+          onClick={(e) => { e.currentTarget.blur(); prefs.set({ loadLock: !locked }); }}>{locked ? '🔒' : '🔓'} Load Lock</button>
+        <AutomixButton />
+        <button className={`btn ${learn ? 'btn-on' : ''}`} onClick={toggleLearn}>MIDI Learn</button>
+        <button className="btn" onClick={() => openSettings('Audio / Wyjścia')}>⚙ Ustawienia</button>
+        {newVersion && <button className="btn btn-on" onClick={() => openSettings('Aktualizacje')}>⬆ {app.version ?? 'Aktualizacja'}</button>}
       </nav>
     </header>
   );

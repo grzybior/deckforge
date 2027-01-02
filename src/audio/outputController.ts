@@ -9,6 +9,14 @@ class OutputController {
   onNotice: (m: string) => void = () => {};
   private timer = 0;
   private last = '';
+  private dual = false;
+  private listeners = new Set<() => void>();
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn);
+    return () => void this.listeners.delete(fn);
+  };
+  /** Dla paska stanu: czy odsłuch ma własne wyjście. */
+  summary = (): 'dual' | 'master' => (this.dual ? 'dual' : 'master');
 
   async start() {
     const saved = await window.dj.loadOutput();
@@ -30,6 +38,8 @@ class OutputController {
     const { active, missing } = resolveOutputs(this.wanted, devices);
     await engine.init();
     await engine.routeOutputs(active);
+    this.dual = active.cueSink !== 'off';
+    this.listeners.forEach((l) => l());
     missing.forEach((m) => this.onNotice(m));
   }
 

@@ -6,6 +6,7 @@ import { useRaf } from './hooks';
 export function JogWheel({ deck }: { deck: DeckId }) {
   const root = useRef<HTMLDivElement>(null);
   const platter = useRef<HTMLDivElement>(null);
+  const ring = useRef<SVGCircleElement>(null);
   const timeRemainingRef = useRef<HTMLSpanElement>(null);
   const elapsedMode = useRef(false);
   const drag = useRef<{ angle: number; scratch: boolean } | null>(null);
@@ -15,6 +16,8 @@ export function JogWheel({ deck }: { deck: DeckId }) {
     platter.current!.style.transform = `rotate(${(position / 1.8) * 360}deg)`;
     const st = engine.decks[deck];
     const { text, warning } = jogTime(position, st.loaded ? st.duration : 0, elapsedMode.current);
+    const offset = String(100 - (st.loaded && st.duration ? Math.min(1, position / st.duration) * 100 : 0));
+    if (ring.current!.style.strokeDashoffset !== offset) ring.current!.style.strokeDashoffset = offset;
     const label = timeRemainingRef.current!;
     if (label.textContent !== text) label.textContent = text; // DOM tylko przy zmianie sekundy
     if (root.current!.dataset.warning !== warning) root.current!.dataset.warning = warning;
@@ -50,14 +53,18 @@ export function JogWheel({ deck }: { deck: DeckId }) {
         else engine.seek(deck, engine.position(deck) + turn * 1.8);
       }}
       onPointerUp={end} onPointerCancel={end}>
-      <div ref={platter} className="jog-platter pointer-events-none absolute inset-[5%] rounded-full">
-        <div className="jog-marker mx-auto h-[14%] w-1 rounded" />
+      <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 h-full w-full -rotate-90">
+        <circle cx="50" cy="50" r="47" fill="var(--color-base)" stroke="#2a303b" strokeWidth="5" />
+        <circle ref={ring} className="jog-progress" cx="50" cy="50" r="47" fill="none" strokeWidth="5" pathLength="100" strokeDasharray="100" strokeDashoffset="100" />
+      </svg>
+      <div ref={platter} className="pointer-events-none absolute inset-[9%] rounded-full">
+        <div className="mx-auto h-[14%] w-1 rounded bg-(--accent)" />
       </div>
       <button type="button" title="Przełącz: pozostały / upływający czas"
-        className="jog-center absolute inset-[24%] flex items-center justify-center rounded-full"
+        className="jog-center absolute inset-[22%] flex items-center justify-center rounded-full"
         onPointerDown={(e) => e.stopPropagation()}
         onClick={() => { elapsedMode.current = !elapsedMode.current; }}>
-        <span ref={timeRemainingRef} className="font-mono text-[0.95rem] font-bold tabular-nums" />
+        <span ref={timeRemainingRef} className="font-mono text-[0.85rem] font-bold tabular-nums" />
       </button>
     </div>
   );

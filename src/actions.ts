@@ -77,13 +77,21 @@ for (const d of DECKS) {
     add(`sampler${i + 1}`, press(() => engine.playSample(d, i)));
     add(`hotcueClear${i + 1}`, press(() => engine.hotCue(d, i, true)));
     add(`hotcue${i + 1}`, press(() => engine.hotCue(d, i)));
-    add(`pad${i + 1}`, press(() => {
-      if (engine.decks[d].padMode === 'loop') engine.autoLoop(d, PAD_LOOPS[i]);
+    // pady uniwersalne (kontrolery bez osobnych nut dla trybów) działają wg trybu wybranego w programie
+    add(`pad${i + 1}`, (e) => {
+      const mode = engine.decks[d].padMode;
+      if (mode === 'fx' && i === 3) return engine.roll(d, e.pressed);
+      if (!e.pressed) return;
+      if (mode === 'loop') engine.autoLoop(d, PAD_LOOPS[i]);
+      else if (mode === 'fx') engine.toggleFx(d, i);
+      else if (mode === 'sampler') engine.playSample(d, i);
       else engine.hotCue(d, i);
-    }));
+    });
   }
   add('padModeHotcue', press(() => engine.patchDeck(d, { padMode: 'hotcue' })));
   add('padModeLoop', press(() => engine.patchDeck(d, { padMode: 'loop' })));
+  add('padModeFx', press(() => engine.patchDeck(d, { padMode: 'fx' })));
+  add('padModeSampler', press(() => engine.patchDeck(d, { padMode: 'sampler' })));
   for (const n of LOOP_SIZES) add(loopId(n), press(() => engine.autoLoop(d, n)));
   add('loopHalve', press(() => engine.scaleLoop(d, 0.5)));
   add('loopDouble', press(() => engine.scaleLoop(d, 2)));
