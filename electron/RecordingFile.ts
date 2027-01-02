@@ -1,5 +1,7 @@
 // Plik nagrania dopisywany paczkami; nagłówek WAV jest poprawny po każdej paczce (także po awarii).
-import { mkdir, open, type FileHandle } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdir, open, rm, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import type { RecordFormat } from '../shared/types';
 
@@ -46,4 +48,16 @@ export class RecordingFile {
   close() {
     return this.handle.close();
   }
+}
+
+/** Konwersja gotowego WAV do MP3 320 kbps. Po sukcesie usuwa WAV; przy błędzie zostawia go i zwraca jego ścieżkę. */
+export async function toMp3(ffmpeg: string, wav: string): Promise<string> {
+  const mp3 = wav.replace(/\.wav$/i, '.mp3');
+  if (mp3 === wav || existsSync(mp3)) return wav;
+  const ok = await new Promise<boolean>((resolve) => {
+    execFile(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-n', '-i', wav, '-codec:a', 'libmp3lame', '-b:a', '320k', mp3], { windowsHide: true, timeout: 30 * 60_000 }, (e) => resolve(!e));
+  });
+  if (!ok || !existsSync(mp3)) { await rm(mp3, { force: true }); return wav; }
+  await rm(wav, { force: true });
+  return mp3;
 }

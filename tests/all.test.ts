@@ -1,3 +1,6 @@
+import { ExternalToolsManager } from '../electron/ExternalToolsManager';
+import { toMp3 } from '../electron/RecordingFile';
+import { chmod } from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -28,7 +31,6 @@ import { PlayedTracker as Tracker } from '../src/library/session';
 import { quantizedJump, snapTime } from '../src/audio/loops';
 import { AutomixController, type AutomixHost, type AutomixDeck } from '../src/automix/AutomixController';
 import { RecordingFile } from '../electron/RecordingFile';
-import { createEncoder } from '../src/recording/encoder';
 import { sanitizePreferences } from '../electron/preferences';
 import { keyDistance, pickHarmonic, tempoDistance } from '../src/automix/harmony';
 import { DatabaseManager } from '../electron/DatabaseManager';
@@ -490,25 +492,6 @@ test('Key Lock trzyma ton w każdej jakości i wyłącza się bez trzasku', () =
   assert.ok(jump(looped) < 0.1, String(jump(looped)));
 });
 
-test('nagranie: nagłówek WAV, nazwy i koder MP3', async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'rec-'));
-  const now = new Date(2027, 0, 1, 21, 30);
-  const wav = await RecordingFile.create(dir, 'wav', 48000, now);
-  assert.equal(path.basename(wav.path), 'deckYT-mix-2027-01-01_21-30.wav');
-  await wav.append(new Uint8Array(400));
-  await wav.close();
-  const bytes = await readFile(wav.path);
-  assert.equal(bytes.length, 444);
-  assert.equal(bytes.readUInt32LE(40), 400);
-  const second = await RecordingFile.create(dir, 'wav', 48000, now);
-  assert.equal(path.basename(second.path), 'deckYT-mix-2027-01-01_21-30-2.wav');
-  await second.close();
-  const mp3 = createEncoder('mp3', 48000);
-  const out = Buffer.concat([mp3.encode(new Int16Array(96000).map((_, i) => (i % 200) * 100)), mp3.finish()]);
-  assert.ok(out.length > 30000 && out[0] === 0xff, String(out.length));
-  await rm(dir, { recursive: true, force: true });
-});
-
 function fakeMix() {
   const deck = (): AutomixDeck => ({ loadId: 0, loaded: false, playing: false, key: '', position: 0, duration: 0, soundEnd: 0, rate: 1, bpm: 120 });
   const state = { a: deck(), b: deck(), fader: 0.5, messages: [] as string[], played: new Set<string>(), list: ['1', '2', '3'].map((id) => ({ id, key: `k${id}`, ready: true })) };
@@ -653,4 +636,82 @@ test('cache LRU usuwa najstarsze i chroni wskazane', async () => {
   assert.deepEqual((await readdir(dir)).filter((n) => n.endsWith('.m4a')).sort(), ['aaa.m4a', 'ddd.m4a']);
   assert.equal((await cache.clearUnused(['ddd'])).files, 1);
   await rm(dir, { recursive: true, force: true });
+});
+
+test('nagranie: nagłówek WAV i nazwy plików', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'rec-'));
+  const now = new Date(2027, 0, 1, 21, 30);
+  const wav = await RecordingFile.create(dir, 'wav', 48000, now);
+  assert.equal(path.basename(wav.path), 'deckYT-mix-2027-01-01_21-30.wav');
+  await wav.append(new Uint8Array(400));
+  await wav.close();
+  const bytes = await readFile(wav.path);
+  assert.equal(bytes.length, 444);
+  assert.equal(bytes.readUInt32LE(40), 400);
+  const second = await RecordingFile.create(dir, 'wav', 48000, now);
+  assert.equal(path.basename(second.path), 'deckYT-mix-2027-01-01_21-30-2.wav');
+  await second.close();
+});
+
+const script = (line: string) => `#!/bin/sh\necho "${line}"\n`;
+const fakeTool = async (file: string, line: string) => { await writeFile(file, script(line)); await chmod(file, 0o755); };
+
+test('narzędzia: brak nie jest błędem, zła binarka nie nadpisuje działającej, zip i PATH', { skip: process.platform === 'win32' }, async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'tools-'));
+  const system = path.join(dir, 'system'), downloads = path.join(dir, 'downloads'), bin = path.join(dir, 'bin');
+  await mkdir(system); await mkdir(downloads);
+  const tools = new ExternalToolsManager(bin, dir, undefined, () => system);
+  assert.equal((await tools.init()).tools['yt-dlp'].state, 'missing');
+  assert.throws(() => tools.requireOnline(), /NEEDS_TOOLS/);
+
+  await fakeTool(path.join(downloads, 'yt-dlp'), '2026.01.02');
+  await fakeTool(path.join(downloads, 'ffmpeg-as-ytdlp'), 'ffmpeg version 7.1 Copyright');
+  let s = await tools.install('yt-dlp', path.join(downloads, 'yt-dlp'));
+  assert.deepEqual([s.tools['yt-dlp'].state, s.tools['yt-dlp'].version, s.tools['yt-dlp'].source], ['ready', '2026.01.02', 'app']);
+  await assert.rejects(tools.install('yt-dlp', path.join(downloads, 'ffmpeg-as-ytdlp')), /działający yt-dlp/);
+  assert.equal((await tools.scan()).tools['yt-dlp'].version, '2026.01.02');
+  assert.equal(tools.requireOnline(), path.join(bin, 'yt-dlp'));
+
+  const archive = path.join(downloads, 'ffmpeg-release-essentials.zip');
+  await writeFile(archive, zip([{ name: 'ffmpeg-7.1/README.txt', data: Buffer.from('x') }, { name: 'ffmpeg-7.1/bin/ffmpeg', data: Buffer.from(script('ffmpeg version 7.1-essentials')) }]));
+  s = await tools.install('ffmpeg', archive);
+  assert.equal(s.tools.ffmpeg.version, '7.1-essentials');
+  await assert.rejects(tools.install('yt-dlp', archive), /nie archiwum/);
+  await assert.rejects(tools.install('deno', archive), /nie ma pliku/);
+
+  await fakeTool(path.join(system, 'deno'), 'deno 2.1.0 (stable)');
+  assert.deepEqual([(await tools.scan()).tools.deno.source, tools.path('deno')], ['system', path.join(system, 'deno')]);
+
+  await tools.remove('yt-dlp');
+  assert.equal(tools.status().tools['yt-dlp'].state, 'missing');
+  await writeFile(path.join(bin, 'yt-dlp'), 'śmieci');
+  assert.equal((await tools.scan()).tools['yt-dlp'].state, 'invalid');
+
+  await tools.setOnline(false);
+  const again = new ExternalToolsManager(bin, dir, undefined, () => system);
+  assert.equal((await again.init()).online, false);
+  assert.throws(() => again.requireOnline(), /wyłączona/);
+});
+
+test('REC: nieudana konwersja do MP3 zostawia WAV', { skip: process.platform === 'win32' }, async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'mp3-'));
+  const wav = path.join(dir, 'mix.wav');
+  await writeFile(wav, 'dane');
+  assert.equal(await toMp3('/bin/false', wav), wav);
+  assert.equal(await readFile(wav, 'utf8'), 'dane');
+  const fake = path.join(dir, 'ffmpeg');
+  await writeFile(fake, '#!/bin/sh\nfor last; do :; done\necho mp3 > "$last"\n');
+  await chmod(fake, 0o755);
+  assert.equal(await toMp3(fake, wav), path.join(dir, 'mix.mp3'));
+  await assert.rejects(readFile(wav));
+});
+
+test('zmiana nazwy aplikacji przenosi też bazę SQLite', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'rename-'));
+  const old = path.join(dir, 'deckYT'), next = path.join(dir, 'Nowa');
+  await mkdir(old);
+  for (const f of ['deckyt.db', 'deckyt.db-wal', 'midi-mappings.json']) await writeFile(path.join(old, f), f);
+  assert.equal(migrateLegacyUserData(next, [old]), 'migrated');
+  assert.equal(await readFile(path.join(next, 'deckyt.db'), 'utf8'), 'deckyt.db');
+  assert.equal(await readFile(path.join(next, 'deckyt.db-wal'), 'utf8'), 'deckyt.db-wal');
 });

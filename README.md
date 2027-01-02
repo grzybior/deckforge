@@ -1,6 +1,6 @@
 # deckYT – 2-deckowa aplikacja DJ na Windows
 
-Electron + React + TypeScript + Tailwind, Web Audio (AudioWorklet), yt-dlp, Web MIDI.
+Electron + React + TypeScript + Tailwind, Web Audio (AudioWorklet), Web MIDI. Opcjonalnie: yt-dlp, Deno, FFmpeg (dodaje użytkownik).
 
 ## Uruchomienie
 
@@ -9,15 +9,24 @@ Electron + React + TypeScript + Tailwind, Web Audio (AudioWorklet), yt-dlp, Web 
 
 ```powershell
 npm install
-npm run fetch-bin   # pobiera bin\yt-dlp.exe (z kontrolą SHA-256) i bin\deno.exe
 npm run dev         # tryb deweloperski (Vite + Electron)
 npm start           # build produkcyjny i start
 npm run dist        # instalator w release\
 ```
 
-`deno.exe` to runtime JavaScript, którego yt-dlp potrzebuje do YouTube. Obie binarki trafiają do
-instalatora (`extraResources`). Ręcznie: wrzuć je do `bin\`. Gdy YouTube przestanie działać, uruchom
-ponownie `npm run fetch-bin` i przebuduj (yt-dlp trzeba często aktualizować).
+## Źródła zewnętrzne (opcjonalne)
+
+Instalator nie zawiera żadnych zewnętrznych narzędzi. Pliki MP3 / WAV / FLAC / M4A z dysku działają od razu.
+W **Ustawienia → Źródła zewnętrzne** można dodać (przeciągając plik na kartę):
+
+| Narzędzie | Do czego | Skąd |
+|---|---|---|
+| `yt-dlp.exe` | utwory i playlisty z sieci | https://github.com/yt-dlp/yt-dlp/releases/latest |
+| `deno.exe` | silnik JavaScript dla yt-dlp (YouTube) | https://github.com/denoland/deno/releases/latest |
+| `ffmpeg.exe` | nagrania REC w MP3 (bez niego WAV) | https://www.gyan.dev/ffmpeg/builds/ |
+
+Pliki trafiają do `%APPDATA%\deckYT\bin`; wykrywane są też narzędzia z systemowego `PATH`.
+Nazwę aplikacji zmienia się w `src/config/appInfo.ts` (oraz `name` / `productName` w `package.json`).
 
 Plik `.exe` nie jest podpisany, więc Windows SmartScreen pokaże ostrzeżenie. Jeśli electron-builder
 zgłosi błąd tworzenia dowiązań symbolicznych, włącz w Windows „Tryb dewelopera”.
@@ -214,3 +223,7 @@ deckforge/
   latencję niż kanały 3/4.
 - Pobieranie z YouTube narusza co do zasady regulamin serwisu, a publiczne granie wymaga praw do
   utworów. Korzystaj z materiałów, do których masz prawo.
+
+## Licencja
+
+MIT — plik [LICENSE](LICENSE). Biblioteki: `THIRD_PARTY_NOTICES.txt` (w folderze zainstalowanej aplikacji).

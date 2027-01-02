@@ -103,6 +103,13 @@ export class PlaylistScanner {
         } catch (e) {
           if (signal.aborted) return;
           const err = e as Error & { rateLimited?: boolean; transient?: boolean };
+          if (/NEEDS_TOOLS/.test(err.message)) {
+            // brak yt-dlp to nie wada utworu - zostawiamy jego status i pomijamy resztę z sieci
+            youtubeBlocked = true;
+            message = 'Utwory z sieci pominięte: skonfiguruj Ustawienia → Źródła zewnętrzne.';
+            done++;
+            continue;
+          }
           if (err.rateLimited) { youtubeBlocked = true; message = err.message; }
           const reason = err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '').slice(0, 200);
           this.o.onTrack(t.id, (x) => ({ ...x, status: err.transient ? 'pending' : 'unavailable', errorReason: reason }));

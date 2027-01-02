@@ -12,6 +12,8 @@ import { library } from './library/store';
 import { outputs } from './audio/outputController';
 import { listOutputs } from './audio/outputs';
 import { Settings } from './components/Settings';
+import { FirstRunDisclaimer } from './components/FirstRunDisclaimer';
+import { NeedsToolsDialog } from './components/NeedsToolsDialog';
 import { BeatgridWaveform } from './components/BeatgridWaveform';
 import { useRaf } from './components/hooks';
 import { TopBar, type SettingsTab } from './components/TopBar';
@@ -50,7 +52,13 @@ export default function App() {
     }
   });
 
-  const notify = useCallback((msg: string) => setToast(msg), []);
+  const [needsTools, setNeedsTools] = useState('');
+  const [prefsReady, setPrefsReady] = useState(false);
+  const notify = useCallback((msg: string) => {
+    const tools = /NEEDS_TOOLS: (.*)/.exec(msg);
+    if (tools) setNeedsTools(tools[1]);
+    else setToast(msg);
+  }, []);
   const addItems = useCallback((add: LocalItem[]) => {
     const audio = add.filter((i) => /\.(mp3|wav|flac|m4a|aac|ogg|opus)$/i.test(i.name));
     setItems((old) => [...old, ...audio.filter((a) => !old.some((o) => o.key === a.key))]);
@@ -116,6 +124,7 @@ export default function App() {
       await engine.init();
       await keyboard.load();
       await prefs.load();
+      setPrefsReady(true);
       stopCache = watchCachePolicy();
       await library.init();
       stopOutputs = await outputs.start();
@@ -144,7 +153,7 @@ export default function App() {
   // Esc zamyka okna (pozostałe skróty obsługuje KeyboardManager)
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
-      if (e.code === 'Escape') { setLearn(false); setSettings(null); midi.learn(null); }
+      if (e.code === 'Escape') { setNeedsTools(''); setLearn(false); setSettings(null); midi.learn(null); }
     };
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
@@ -190,6 +199,8 @@ export default function App() {
       <Browser full={full} toggleFull={toggleFull} items={items} addItems={addItems} dropFiles={dropFiles} load={load} notify={notify} />
       <YtDlpUpdateBanner />
       {settings && <Settings initial={settings} onClose={() => setSettings(null)} />}
+      {needsTools && <NeedsToolsDialog reason={needsTools} onClose={() => setNeedsTools('')} onConfigure={() => { setNeedsTools(''); setSettings('Źródła zewnętrzne'); }} />}
+      <FirstRunDisclaimer ready={prefsReady} />
       {toast && <div role="alert" className="fixed right-4 bottom-4 z-30 max-w-md rounded-xl border border-warn bg-elevated p-3 text-sm" onClick={() => setToast('')}>{toast}</div>}
     </div>
   );

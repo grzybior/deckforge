@@ -1,7 +1,7 @@
 // Kanały IPC nagrywania oraz bezpieczne domknięcie pliku przy zamykaniu okna.
 import { app, dialog, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
-import { RecordingFile } from './RecordingFile';
+import { RecordingFile, toMp3 } from './RecordingFile';
 import { readJson, writeJson } from './jsonStore';
 import type { RecordFormat } from '../shared/types';
 
@@ -10,6 +10,7 @@ type Handle = <A extends unknown[]>(channel: string, fn: (e: IpcMainInvokeEvent,
 let recording: RecordingFile | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 let closing = false;
+let wantMp3 = false;
 let timer: NodeJS.Timeout | undefined;
 
 const serial = <T>(fn: () => Promise<T>) => {
@@ -24,7 +25,7 @@ const finish = () => serial(async () => {
   return file?.path ?? null;
 });
 
-export function registerRecorderIpc(handle: Handle, win: () => BrowserWindow | null, data: string) {
+export function registerRecorderIpc(handle: Handle, win: () => BrowserWindow | null, data: string, ffmpeg: () => Promise<string | null>) {
   const config = path.join(data, 'recording.json');
   const folder = async () => (await readJson<{ dir: string }>(config))?.dir || path.join(app.getPath('music'), 'deckYT');
 
@@ -37,7 +38,8 @@ export function registerRecorderIpc(handle: Handle, win: () => BrowserWindow | n
   handle('record:start', (_e, format: RecordFormat, rate: number) => serial(async () => {
     if (recording) throw new Error('Nagrywanie już trwa.');
     const hz = Number.isInteger(rate) && rate >= 8000 && rate <= 192000 ? rate : 48000;
-    recording = await RecordingFile.create(await folder(), format === 'wav' ? 'wav' : 'mp3', hz);
+    wantMp3 = format === 'mp3';
+    recording = await RecordingFile.create(await folder(), 'wav', hz); // zapis na żywo zawsze natywnie
     return recording.path;
   }));
   handle('record:chunk', (_e, bytes: Uint8Array) => serial(async () => {
@@ -46,7 +48,10 @@ export function registerRecorderIpc(handle: Handle, win: () => BrowserWindow | n
     await recording.append(bytes);
   }));
   handle('record:stop', async () => {
-    const saved = await finish();
+    let saved = await finish();
+    // przy zamykaniu okna nie konwertujemy - WAV jest już bezpiecznie na dysku
+    const exe = saved && wantMp3 && !closing ? await ffmpeg() : null;
+    if (saved && exe) saved = await toMp3(exe, saved);
     if (closing) setImmediate(() => { clearTimeout(timer); win()?.destroy(); });
     return saved;
   });

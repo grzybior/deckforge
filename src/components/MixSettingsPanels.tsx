@@ -56,11 +56,11 @@ export function RecordingSettingsPanel() {
       </div>
       <label className="flex items-center gap-2">Format
         <select className="btn" value={recordFormat} onChange={(e) => prefs.set({ recordFormat: e.target.value as RecordFormat })}>
-          <option value="mp3">MP3 320 kbps</option>
+          <option value="mp3">MP3 320 kbps (wymaga FFmpeg)</option>
           <option value="wav">WAV (ok. 650 MB na godzinę)</option>
         </select>
       </label>
-      <p className="text-zinc-400">Nagrywany jest dźwięk Master (z pokrętłem Master), bez słuchawek.</p>
+      <p className="text-zinc-400">Nagrywany jest dźwięk Master (z pokrętłem Master), bez słuchawek. Zapis trwa w WAV; MP3 powstaje po zatrzymaniu, jeśli jest FFmpeg.</p>
     </div>
   );
 }

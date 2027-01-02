@@ -57,3 +57,27 @@ export function unzip(buf: Buffer): ZipEntry[] {
   }
   return out;
 }
+
+/** Wypakowuje jeden plik (np. ffmpeg.exe z paczki buildów) bez rozpakowywania reszty archiwum. */
+export function extractOne(buf: Buffer, match: (name: string) => boolean, max: number): Buffer | null {
+  let end = buf.length - 22;
+  while (end >= 0 && buf.readUInt32LE(end) !== 0x06054b50) end--;
+  if (end < 0) throw new Error('To nie jest archiwum ZIP.');
+  const count = buf.readUInt16LE(end + 10);
+  let p = buf.readUInt32LE(end + 16);
+  for (let i = 0; i < count; i++) {
+    if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) throw new Error('Uszkodzone archiwum ZIP.');
+    const method = buf.readUInt16LE(p + 10), crc = buf.readUInt32LE(p + 16), packed = buf.readUInt32LE(p + 20), size = buf.readUInt32LE(p + 24);
+    const nameLength = buf.readUInt16LE(p + 28), local = buf.readUInt32LE(p + 42);
+    const name = buf.toString('utf8', p + 46, p + 46 + nameLength).replace(/\\/g, '/');
+    p += 46 + nameLength + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
+    if (name.endsWith('/') || !match(name)) continue;
+    if (size > max) throw new Error('Plik w archiwum jest za duży.');
+    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+    const raw = buf.subarray(start, start + packed);
+    const data = method === 0 ? Buffer.from(raw) : method === 8 ? inflateRawSync(raw, { maxOutputLength: max }) : null;
+    if (!data || data.length !== size || crc32(data) !== crc) throw new Error(`Uszkodzony plik w archiwum: ${name}`);
+    return data;
+  }
+  return null;
+}

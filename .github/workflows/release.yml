@@ -28,13 +28,17 @@ jobs:
       - if: steps.version.outputs.new == 'true'
         run: npm test
       - if: steps.version.outputs.new == 'true'
-        run: npm run fetch-bin
-      - if: steps.version.outputs.new == 'true'
-        run: node scripts/check-binaries.mjs
-      - if: steps.version.outputs.new == 'true'
         run: npm run build
       - if: steps.version.outputs.new == 'true'
-        run: npx electron-builder --win nsis --x64 --publish never
+        run: |
+          npm run notices
+          npx electron-builder --win nsis --x64 --publish never
+      # "Local-First": w paczce nie może być zewnętrznych narzędzi, a muszą być noty licencyjne
+      - if: steps.version.outputs.new == 'true'
+        shell: bash
+        run: |
+          test -z "$(find release/win-unpacked -iname 'yt-dlp*' -o -iname 'ffmpeg.exe' -o -iname 'deno.exe')"
+          test -f release/win-unpacked/THIRD_PARTY_NOTICES.txt
       # jedno wydanie z kompletem plików: gh publikuje je dopiero po wysłaniu wszystkich
       - if: steps.version.outputs.new == 'true'
         shell: bash

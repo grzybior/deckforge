@@ -6,7 +6,7 @@ class PreferenceStore {
   values: Preferences = {
     loadLock: true, autoGain: true, autoCue: 'silence', keyLockQuality: 'normal', recordFormat: 'mp3',
     automix: { duration: 6, lead: 15, autoSync: true, loopList: false, order: 'list', bpmTolerance: 6, bassSwap: true, returnLimit: 6 },
-    cacheLimitGb: 5, cacheProtectPlaylist: true,
+    cacheLimitGb: 5, cacheProtectPlaylist: true, acceptedDisclaimer: false,
   };
   version = 0;
   private listeners = new Set<() => void>();

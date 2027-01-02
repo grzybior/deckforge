@@ -1,19 +1,20 @@
 {
   "name": "deckyt",
   "productName": "deckYT",
-  "version": "1.7.0",
-  "description": "deckYT - dwudeckowa aplikacja DJ na Windows",
+  "version": "1.8.0",
+  "description": "Offline & Hybrid DJ Mixer for Local Audio Libraries",
   "author": "deckYT",
   "private": true,
+  "license": "MIT",
   "main": "dist-electron/main.js",
   "scripts": {
-    "fetch-bin": "node scripts/fetch-binaries.mjs",
     "dev": "node scripts/dev.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/test.mjs",
     "build": "npm run typecheck && vite build && node scripts/build-electron.mjs",
     "start": "npm run build && electron .",
-    "dist": "node scripts/check-binaries.mjs && npm run build && electron-builder --win nsis --x64 --publish never"
+    "dist": "npm run build && npm run notices && electron-builder --win nsis --x64 --publish never",
+    "notices": "node scripts/notices.mjs"
   },
   "build": {
     "appId": "pl.deckyt.app",
@@ -27,14 +28,6 @@
       "package.json"
     ],
     "extraResources": [
-      {
-        "from": "bin",
-        "to": "bin",
-        "filter": [
-          "yt-dlp.exe",
-          "deno.exe"
-        ]
-      },
       {
         "from": "mappings",
         "to": "mappings",
@@ -55,7 +48,8 @@
       "allowToChangeInstallationDirectory": true,
       "deleteAppDataOnUninstall": false,
       "shortcutName": "deckYT",
-      "guid": "917585d8-bba8-5d30-8026-f7b7c6d13acb"
+      "guid": "917585d8-bba8-5d30-8026-f7b7c6d13acb",
+      "include": "build/installer.nsh"
     },
     "publish": [
       {
@@ -63,6 +57,16 @@
         "owner": "grzybior",
         "repo": "deckforge",
         "releaseType": "release"
+      }
+    ],
+    "extraFiles": [
+      {
+        "from": ".",
+        "to": ".",
+        "filter": [
+          "LICENSE",
+          "THIRD_PARTY_NOTICES.txt"
+        ]
       }
     ]
   },
@@ -72,7 +76,6 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@breezystack/lamejs": "^1.2.7",
     "@fontsource-variable/inter": "^6.0.1",
     "@fontsource-variable/jetbrains-mono": "^6.0.1",
     "@tailwindcss/vite": "^4.3.5",

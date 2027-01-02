@@ -1,11 +1,6 @@
-// Zapisywalna kopia yt-dlp w userData, "yt-dlp -U" z etapami i blokada kolizji z pobieraniem.
+// "yt-dlp -U" z etapami i blokada kolizji z pobieraniem. Samego programu dostarcza użytkownik (ExternalToolsManager).
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { chmod, copyFile, mkdir, rename } from 'node:fs/promises';
-import path from 'node:path';
 import type { YtDlpUpdateStatus } from '../shared/types';
-
-const NAME = process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp';
 
 /** Mapuje linię wyjścia "yt-dlp -U" na etap procesu. Zwraca null dla linii bez znaczenia. */
 export function parseUpdateLine(line: string): Partial<YtDlpUpdateStatus> | null {
@@ -23,36 +18,20 @@ export class YtDlpManager {
   private updating: Promise<void> | null = null;
   private active = 0;
   private idleWaiters: (() => void)[] = [];
-  private ensured: Promise<void> | null = null;
 
-  constructor(private userBin: string, private bundledBin: string, private emit: (s: YtDlpUpdateStatus) => void) {}
+  /** resolve: ścieżka działającego yt-dlp (rzuca, gdy go nie ma). */
+  constructor(private resolve: () => string, private emit: (s: YtDlpUpdateStatus) => void) {}
 
   get isUpdatingYtDlp() {
     return !!this.updating;
   }
 
   get exe(): string {
-    if (process.env.YTDLP_PATH) return process.env.YTDLP_PATH;
-    const own = path.join(this.userBin, NAME);
-    return existsSync(own) ? own : NAME;
-  }
-
-  /** Przy pierwszym uruchomieniu kopiuje binarkę z instalatora do userData (Program Files jest tylko do odczytu). */
-  ensureBinary(): Promise<void> {
-    return (this.ensured ??= (async () => {
-      const own = path.join(this.userBin, NAME);
-      const bundled = path.join(this.bundledBin, NAME);
-      if (existsSync(own) || !existsSync(bundled)) return;
-      await mkdir(this.userBin, { recursive: true });
-      await copyFile(bundled, `${own}.tmp`);
-      await rename(`${own}.tmp`, own);
-      if (process.platform !== 'win32') await chmod(own, 0o755);
-    })().catch((e) => { this.ensured = null; throw e; }));
+    return process.env.YTDLP_PATH || this.resolve();
   }
 
   /** Każde użycie yt-dlp przechodzi tędy: czeka na koniec aktualizacji i blokuje nową na czas pracy. */
   async use<T>(fn: (exe: string) => Promise<T>, onWait?: () => void): Promise<T> {
-    await this.ensureBinary();
     while (this.updating) { onWait?.(); await this.updating; }
     this.active++;
     try {
@@ -73,7 +52,6 @@ export class YtDlpManager {
 
   private async runUpdate(timeoutMs: number) {
     try {
-      await this.ensureBinary();
       this.status = { phase: 'checking', progress: 5, message: 'Sprawdzanie dostępności nowej wersji yt-dlp...', indeterminate: true };
       this.emit(this.status);
       if (this.active) await new Promise<void>((r) => this.idleWaiters.push(r));

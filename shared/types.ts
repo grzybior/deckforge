@@ -74,6 +74,12 @@ export interface AppUpdateStatus {
 }
 export interface UpdateSettings { autoUpdateYtDlp: boolean; genericUrl: string }
 
+// ---------- zewnętrzne narzędzia ----------
+export const TOOL_NAMES = ['yt-dlp', 'deno', 'ffmpeg'] as const;
+export type ToolName = (typeof TOOL_NAMES)[number];
+export interface ToolStatus { state: 'ready' | 'missing' | 'invalid'; version: string | null; path: string | null; source: 'app' | 'system' | null }
+export interface ToolsStatus { online: boolean; tools: Record<ToolName, ToolStatus> }
+
 // ---------- audio ----------
 export interface OutputSettings {
   masterSink: string; // '' = domyślne urządzenie Windows
@@ -119,6 +125,7 @@ export interface Preferences {
   loadLock: boolean; autoGain: boolean; autoCue: AutoCueMode;
   keyLockQuality: KeyLockQuality; recordFormat: RecordFormat; automix: AutomixSettings;
   cacheLimitGb: 0 | 2 | 5 | 10; cacheProtectPlaylist: boolean; // 0 = bez limitu
+  acceptedDisclaimer: boolean;
 }
 export interface SessionTrackEntry {
   playedAt: string; // HH:MM:SS
@@ -188,6 +195,14 @@ export interface DjApi {
   saveKeyboard(c: KeyboardConfig): Promise<void>;
   loadOutput(): Promise<OutputSettings | null>;
   saveOutput(o: OutputSettings): Promise<void>;
+
+  toolsStatus(rescan?: boolean): Promise<ToolsStatus>;
+  toolsInstallDropped(tool: ToolName, file: File): Promise<ToolsStatus>;
+  toolsPickFile(tool: ToolName): Promise<ToolsStatus | null>;
+  toolsOpenBinFolder(): Promise<void>;
+  toolsRemove(tool: ToolName): Promise<ToolsStatus>;
+  toolsSetOnline(online: boolean): Promise<ToolsStatus>;
+  openExternalUrl(url: string): Promise<void>;
 
   midiPresets(): Promise<MidiMapping[]>;
   midiLoadUser(): Promise<Record<string, MidiMapping>>;

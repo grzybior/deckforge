@@ -68,6 +68,15 @@ const api: DjApi = {
   loadOutput: () => invoke('output:load'),
   saveOutput: (o) => invoke('output:save', o),
 
+  toolsStatus: (rescan) => invoke('tools:getStatus', rescan),
+  // ścieżka tylko z prawdziwego obiektu File - interfejs nie może wskazać dowolnego programu do uruchomienia
+  toolsInstallDropped: (tool, file) => invoke('tools:installFromPath', tool, webUtils.getPathForFile(file)),
+  toolsPickFile: (tool) => invoke('tools:pickFile', tool),
+  toolsOpenBinFolder: () => invoke('tools:openBinFolder'),
+  toolsRemove: (tool) => invoke('tools:remove', tool),
+  toolsSetOnline: (online) => invoke('tools:setOnline', online),
+  openExternalUrl: (url) => invoke('tools:openExternalUrl', url),
+
   midiPresets: () => invoke('midi:presets'),
   midiLoadUser: () => invoke('midi:load'),
   midiSaveUser: (all) => invoke('midi:save', all),

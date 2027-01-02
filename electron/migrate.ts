@@ -7,7 +7,7 @@ const PENDING = '.migration-pending';
 // "Local Storage" = hot cue, siatki BPM i tonacje zapisane przez interfejs
 const FOLDERS = ['playlists', 'bin', 'audio-cache', 'cache-audio', 'Local Storage'];
 
-const isData = (name: string) => FOLDERS.includes(name) || name.endsWith('.json');
+const isData = (name: string) => FOLDERS.includes(name) || name.endsWith('.json') || /^deckyt\.db(-wal|-shm)?$/.test(name);
 
 export function migrateLegacyUserData(target: string, legacyDirs: string[]): 'migrated' | 'skipped' | 'failed' {
   if (existsSync(path.join(target, MARKER))) return 'skipped';

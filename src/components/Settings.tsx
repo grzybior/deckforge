@@ -4,13 +4,15 @@ import { AudioRoutingPanel } from './AudioRoutingPanel';
 import { KeyboardSettingsPanel } from './KeyboardSettingsPanel';
 import { UpdatePanel } from './UpdatePanel';
 import { AutomixSettingsPanel, RecordingSettingsPanel } from './MixSettingsPanels';
+import { ExternalToolsPanel } from './ExternalToolsPanel';
+import { AboutAndLegalPanel } from './AboutAndLegalPanel';
 import { CacheSettingsPanel } from './CacheSettingsPanel';
 import { LibrarySettingsPanel, PlaybackSettingsPanel } from './LibrarySettingsPanel';
 import { useMidi } from './hooks';
 
 import type { SettingsTab } from './TopBar';
 
-const TABS: SettingsTab[] = ['Audio / Wyjścia', 'Klawiatura', 'MIDI', 'Odtwarzanie', 'Automix', 'Nagrywanie', 'Biblioteka / Dane', 'Pamięć i Cache', 'Aktualizacje'];
+const TABS: SettingsTab[] = ['Audio / Wyjścia', 'Klawiatura', 'MIDI', 'Odtwarzanie', 'Automix', 'Nagrywanie', 'Biblioteka / Dane', 'Pamięć i Cache', 'Źródła zewnętrzne', 'Aktualizacje', 'O aplikacji / Licencje'];
 
 export function Settings({ initial, onClose }: { initial: SettingsTab; onClose: () => void }) {
   useMidi();
@@ -29,7 +31,9 @@ export function Settings({ initial, onClose }: { initial: SettingsTab; onClose: 
         {tab === 'Nagrywanie' && <RecordingSettingsPanel />}
         {tab === 'Biblioteka / Dane' && <LibrarySettingsPanel />}
         {tab === 'Pamięć i Cache' && <CacheSettingsPanel />}
+        {tab === 'Źródła zewnętrzne' && <ExternalToolsPanel />}
         {tab === 'Aktualizacje' && <UpdatePanel />}
+        {tab === 'O aplikacji / Licencje' && <AboutAndLegalPanel />}
         {tab === 'MIDI' && (
           <div className="space-y-2">
             {midi.devices.length ? midi.devices.map((d) => <p key={d} className="text-xs">● {d} — {midi.describe(d)}</p>) : <p className="text-xs text-zinc-400">Brak podłączonych urządzeń.</p>}

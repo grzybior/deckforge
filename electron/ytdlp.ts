@@ -51,13 +51,13 @@ export function classifyError(message: string): Availability {
 export class YtDlp {
   private jobs = new Map<string, { child?: ChildProcess; promise: Promise<YtTrack> }>();
 
-  /** binDir: katalog z deno (tylko odczyt); manager: zapisywalny yt-dlp i blokada aktualizacji. */
-  constructor(private binDir: string, private cacheDir: string, private manager: YtDlpManager, private onWait: () => void = () => {}) {}
+  /** denoPath: runtime JS dla YouTube (może go nie być); manager: yt-dlp i blokada aktualizacji. */
+  constructor(private denoPath: () => string | null, private cacheDir: string, private manager: YtDlpManager, private onWait: () => void = () => {}) {}
 
   private baseArgs(): string[] {
-    const deno = path.join(this.binDir, process.platform === 'win32' ? 'deno.exe' : 'deno');
+    const deno = this.denoPath();
     const args = ['--ignore-config', '--no-warnings', '--encoding', 'utf-8'];
-    if (existsSync(deno)) args.push('--js-runtimes', `deno:${deno}`);
+    if (deno) args.push('--js-runtimes', `deno:${deno}`);
     return args;
   }
 
@@ -87,7 +87,7 @@ export class YtDlp {
       });
       child.on('error', (e) => {
         clearTimeout(timer);
-        reject(new Error(`Nie można uruchomić yt-dlp (${e.message}). Brak binarki yt-dlp.exe.`));
+        reject(new Error(`Nie można uruchomić yt-dlp (${e.message}). Dodaj je w Ustawieniach → Źródła zewnętrzne.`));
       });
       child.on('close', (code) => {
         clearTimeout(timer);
@@ -99,6 +99,7 @@ export class YtDlp {
 
   async check(id: string): Promise<Availability> {
     if (!ID_RE.test(id)) return { status: 'unavailable', duration: null, reason: 'Błędny link' };
+    void this.manager.exe; // brak narzędzia to nie jest "film niedostępny"
     try {
       const out = await this.run(
         ['--simulate', '--no-download', '--no-playlist', '--print', '%(id)s|%(duration)s|%(availability)s', '--', `https://www.youtube.com/watch?v=${id}`],

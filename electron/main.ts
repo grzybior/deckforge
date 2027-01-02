@@ -1,6 +1,6 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, shell, type IpcMainInvokeEvent } from 'electron';
 import { existsSync } from 'node:fs';
-import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { YtDlp } from './ytdlp';
@@ -14,7 +14,10 @@ import { guardClose, registerRecorderIpc } from './recorderIpc';
 import { sanitizePreferences } from './preferences';
 import { DatabaseManager } from './DatabaseManager';
 import { CacheManager } from './CacheManager';
+import { ExternalToolsManager } from './ExternalToolsManager';
+import { APP_ID, APP_NAME, LEGACY_DATA_NAMES } from '../src/config/appInfo';
 import { createBackup, readBackup, restoreBackup } from './BackupManager';
+import { TOOL_NAMES, type ToolName } from '../shared/types';
 import type { CachePolicy, KeyboardConfig, LocalFile, MidiMapping, OutputSettings, PlaylistFile, Preferences, SearchSource, UpdateSettings } from '../shared/types';
 
 const DEV_URL = app.isPackaged ? undefined : process.env.VITE_DEV_SERVER_URL;
@@ -38,6 +41,14 @@ const CSP = [
   "worker-src 'self' blob:",
   "object-src 'none'",
 ].join('; ');
+
+// jedyne adresy, które aplikacja otworzy w przeglądarce systemowej
+const EXTERNAL_LINKS = new Set([
+  'https://github.com/yt-dlp/yt-dlp/releases/latest',
+  'https://github.com/denoland/deno/releases/latest',
+  'https://www.gyan.dev/ffmpeg/builds/',
+  'https://ffmpeg.org/download.html',
+]);
 
 function isOurUrl(url: string) {
   return url.startsWith(`${APP_ORIGIN}/`) || (!!DEV_URL && url.startsWith(DEV_URL));
@@ -97,9 +108,14 @@ async function registerIpc() {
   const file = (name: string) => path.join(data, name);
   const audioFilters = [{ name: 'Audio', extensions: ['mp3', 'wav', 'flac', 'm4a', 'aac', 'ogg', 'opus'] }];
 
-  const manager = new YtDlpManager(file('bin'), path.join(resources, 'bin'), (s) => send('ytdlp:status', s));
-  const yt = new YtDlp(path.join(resources, 'bin'), file('audio-cache'), manager, () =>
+  const tools = new ExternalToolsManager(file('bin'), data);
+  const scanned = tools.init(); // w tle: wolne narzędzie nie może opóźnić okna
+  const manager = new YtDlpManager(() => tools.requireOnline(), (s) => send('ytdlp:status', s));
+  const yt = new YtDlp(() => tools.path('deno'), file('audio-cache'), manager, () =>
     send('ytdlp:status', { ...manager.status, message: 'Oczekiwanie na zakończenie aktualizacji yt-dlp...' }));
+  /** -U tylko dla kopii dodanej do aplikacji; instalacji systemowych nie ruszamy. */
+  const canUpdate = () => tools.onlineEnabled && tools.status().tools['yt-dlp'].source === 'app' && !!tools.path('yt-dlp');
+
   const updater = new Updater(() => win);
   await new PlaylistStorage(file('playlists')).migrate(file('playlists.json')).catch(() => {}); // format z 1.0
   const storage = new DatabaseManager(file('deckyt.db'));
@@ -123,8 +139,34 @@ async function registerIpc() {
   });
   handle('library:exists', (_e, p: string) => allowedFiles.has(p) && existsSync(p));
 
-  handle('yt:search', (_e, q: string, source: SearchSource) => yt.search(String(q), source));
+  handle('tools:getStatus', async (_e, rescan?: boolean) => {
+    await scanned;
+    return rescan ? tools.scan() : tools.status();
+  });
+  handle('tools:installFromPath', (_e, tool: ToolName, source: string) => tools.install(tool, String(source)));
+  handle('tools:pickFile', async (_e, tool: ToolName) => {
+    if (!TOOL_NAMES.includes(tool)) throw new Error('Nieznane narzędzie.');
+    const r = await dialog.showOpenDialog(win!, {
+      title: `Wybierz plik ${tool}`, properties: ['openFile'],
+      filters: [{ name: tool, extensions: tool === 'yt-dlp' ? ['exe'] : ['exe', 'zip'] }],
+    });
+    return r.canceled ? null : tools.install(tool, r.filePaths[0]);
+  });
+  handle('tools:openBinFolder', async () => {
+    await mkdir(tools.binDir, { recursive: true });
+    const error = await shell.openPath(tools.binDir);
+    if (error) throw new Error(error);
+  });
+  handle('tools:remove', (_e, tool: ToolName) => tools.remove(tool));
+  handle('tools:setOnline', (_e, online: boolean) => tools.setOnline(online === true));
+  handle('tools:openExternalUrl', async (_e, url: string) => {
+    if (!EXTERNAL_LINKS.has(url)) throw new Error('Niedozwolony adres.');
+    await shell.openExternal(url);
+  });
+
+  handle('yt:search', async (_e, q: string, source: SearchSource) => { await scanned; return yt.search(String(q), source); });
   handle('yt:download', async (e, input: string) => {
+    await scanned;
     const track = await yt.download(String(input), (id, percent) => {
       if (!e.sender.isDestroyed()) e.sender.send('yt:progress', { id, percent });
     });
@@ -141,8 +183,8 @@ async function registerIpc() {
   handle('cache:clearUnused', (_e, protect: string[]) => cache.clearUnused(Array.isArray(protect) ? protect.map(String) : []));
   handle('history:add', (_e, start: number, entry: unknown) => storage.addHistory(Number(start), sanitizeEntries([entry])[0]));
   handle('yt:cancel', (_e, id: string) => yt.cancel(String(id)));
-  handle('yt:check', (_e, id: string) => yt.check(String(id)));
-  handle('yt:playlist', (_e, url: string) => yt.playlist(String(url)));
+  handle('yt:check', async (_e, id: string) => { await scanned; return yt.check(String(id)); });
+  handle('yt:playlist', async (_e, url: string) => { await scanned; return yt.playlist(String(url)); });
   handle('cache:info', () => yt.cacheInfo());
   handle('cache:clear', () => yt.clearCache());
 
@@ -173,8 +215,8 @@ async function registerIpc() {
   handle('app:downloadUpdate', () => updater.download());
   handle('app:installUpdate', () => updater.install());
   handle('app:version', () => app.getVersion());
-  handle('ytdlp:update', () => manager.update());
-  handle('ytdlp:version', () => manager.version());
+  handle('ytdlp:update', () => { if (!canUpdate()) throw new Error('Aktualizować można tylko yt-dlp dodany do aplikacji.'); return manager.update(); });
+  handle('ytdlp:version', async () => { await scanned; return tools.status().tools['yt-dlp'].version; });
   handle('updates:state', () => ({ ytdlp: manager.status, app: updater.status }));
   handle('updates:settings', () => settings);
   handle('updates:setSettings', async (_e, patch: Partial<UpdateSettings>) => {
@@ -195,7 +237,7 @@ async function registerIpc() {
 
   handle('prefs:load', () => readJson<Preferences>(file('preferences.json')));
   handle('prefs:save', (_e, p: Preferences) => writeJson(file('preferences.json'), sanitizePreferences(p), 2_000));
-  registerRecorderIpc(handle, () => win, data);
+  registerRecorderIpc(handle, () => win, data, async () => { await scanned; return tools.path('ffmpeg'); });
 
   const today = () => new Date().toLocaleDateString('sv-SE'); // RRRR-MM-DD w czasie lokalnym
   handle('setlist:export', async (_e, raw: unknown) => {
@@ -264,8 +306,7 @@ async function registerIpc() {
 
   // po wyrenderowaniu okna, w tle - nie opóźnia startu
   const startupChecks = () => setTimeout(() => {
-    if (settings.autoUpdateYtDlp) void manager.update();
-    else void manager.ensureBinary().catch(() => {});
+    void scanned.then(() => { if (settings.autoUpdateYtDlp && canUpdate()) void manager.update(); });
     if (app.isPackaged) void updater.check();
   }, 1500);
   return startupChecks;
@@ -277,7 +318,7 @@ async function createWindow(onReady: () => void) {
     height: 900,
     minWidth: 1280,
     minHeight: 720,
-    title: 'deckYT',
+    title: APP_NAME,
     backgroundColor: '#09090b',
     autoHideMenuBar: true,
     webPreferences: {
@@ -296,12 +337,12 @@ async function createWindow(onReady: () => void) {
   await win.loadURL(DEV_URL ?? `${APP_ORIGIN}/index.html`);
 }
 
-app.setAppUserModelId('pl.deckyt.app');
+app.setAppUserModelId(APP_ID);
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   // przed startem Chromium i przed utworzeniem PlaylistStorage / YtDlpManager
-  migrateLegacyUserData(app.getPath('userData'), ['DeckForge', 'deckforge'].map((n) => path.join(app.getPath('appData'), n)));
+  migrateLegacyUserData(app.getPath('userData'), LEGACY_DATA_NAMES.map((n) => path.join(app.getPath('appData'), n)));
   app.on('second-instance', () => win?.focus());
   app.whenReady().then(async () => {
     // domyślne menu ma Ctrl+R / Ctrl+W: przeładowanie lub zamknięcie w środku setu

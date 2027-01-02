@@ -3,3 +3,4 @@ dist/
 dist-electron/
 release/
 bin/
+THIRD_PARTY_NOTICES.txt

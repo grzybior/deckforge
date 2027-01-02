@@ -13,6 +13,7 @@ export function sanitizePreferences(p: Partial<Preferences>): Preferences {
     recordFormat: p.recordFormat === 'wav' ? 'wav' : 'mp3',
     cacheLimitGb: p.cacheLimitGb === 0 || p.cacheLimitGb === 2 || p.cacheLimitGb === 10 ? p.cacheLimitGb : 5,
     cacheProtectPlaylist: p.cacheProtectPlaylist !== false,
+    acceptedDisclaimer: p.acceptedDisclaimer === true,
     automix: {
       duration: range(p.automix?.duration, 2, 12, 6),
       lead: range(p.automix?.lead, 5, 60, 15),

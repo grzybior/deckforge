@@ -1,4 +1,4 @@
-// Nagrywanie Mastera: worklet -> Worker (MP3/WAV) -> IPC -> plik na dysku, paczka po paczce.
+// Nagrywanie Mastera: worklet -> IPC -> plik WAV na dysku, paczka po paczce. MP3 robi potem ffmpeg (jeśli jest).
 import { engine } from '../audio/AudioEngine';
 import { prefs } from '../library/prefs';
 import { onFrame } from '../ui/frame';
@@ -10,11 +10,12 @@ class Recorder {
   onNotice: (m: string) => void = () => {};
   private listeners = new Set<() => void>();
   private node: AudioWorkletNode | null = null;
-  private worker: Worker | null = null;
   private writes: Promise<unknown> = Promise.resolve();
   private stopping: Promise<void> | null = null;
   private frames = 0;
   private rate = 48000;
+  private wantMp3 = false;
+  private done: (() => void) | null = null;
 
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
@@ -41,20 +42,18 @@ class Recorder {
       await engine.init();
       await engine.ctx.resume();
       this.rate = engine.ctx.sampleRate;
-      let format = prefs.values.recordFormat;
-      if (format === 'mp3' && this.rate > 48000) { format = 'wav'; this.onNotice(`MP3 nie obsługuje ${this.rate} Hz – nagrywam WAV.`); }
+      const format = prefs.values.recordFormat;
       await window.dj.recordStart(format, this.rate);
+      this.wantMp3 = format === 'mp3';
       this.frames = 0;
       this.writes = Promise.resolve();
-      const worker = (this.worker = new Worker(new URL('./encoder.worker.ts', import.meta.url), { type: 'module' }));
-      this.listen();
-      worker.postMessage({ format, sampleRate: this.rate });
       const node = (this.node = await engine.createRecorderTap());
       node.port.onmessage = (e) => {
         if (e.data.pcm) {
-          this.frames += e.data.pcm.length / 2;
-          worker.postMessage({ pcm: e.data.pcm }, [e.data.pcm.buffer]);
-        } else if (e.data.done) worker.postMessage({ end: true });
+          const pcm: Int16Array = e.data.pcm;
+          this.frames += pcm.length / 2;
+          this.write(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength));
+        } else if (e.data.done) this.done?.();
       };
       this.setState('recording');
     } catch (e) {
@@ -67,27 +66,32 @@ class Recorder {
 
   private cleanup() {
     if (this.node) engine.releaseRecorderTap(this.node);
-    this.worker?.terminate();
-    this.node = this.worker = null;
+    this.node = null;
+    this.done = null;
   }
 
   stop(): Promise<void> {
     if (this.state !== 'recording') return this.stopping ?? Promise.resolve();
     this.setState('stopping');
     return (this.stopping = new Promise<void>((resolve) => {
+      let finished = false;
       const finish = async () => {
+        if (finished) return;
+        finished = true;
         clearTimeout(timer);
         await this.writes;
         this.cleanup();
         const path = await window.dj.recordStop().catch(() => null);
         this.setState('idle');
-        if (path) this.onNotice(`Nagranie zapisane: ${path}`);
+        if (path) {
+          this.onNotice(this.wantMp3 && path.endsWith('.wav')
+            ? `Nagranie zapisane jako WAV: ${path}. Aby dostawać MP3, dodaj FFmpeg w Ustawieniach → Źródła zewnętrzne.`
+            : `Nagranie zapisane: ${path}`);
+        }
         resolve();
       };
-      const timer = setTimeout(() => void finish(), 5000); // koder nie odpowiada - zamykamy to, co jest
-      const worker = this.worker!;
-      const chunk = worker.onmessage;
-      worker.onmessage = (e) => (e.data.done ? void finish() : chunk?.call(worker, e));
+      const timer = setTimeout(() => void finish(), 5000); // worklet nie odpowiada - zamykamy to, co jest
+      this.done = () => void finish();
       this.node!.port.postMessage('stop');
     }));
   }
@@ -97,11 +101,6 @@ class Recorder {
       this.onNotice(`Błąd zapisu nagrania: ${(e as Error).message}`);
       void this.stop();
     });
-  }
-
-  /** Odbiór zakodowanych bajtów z Workera. */
-  private listen() {
-    if (this.worker) this.worker.onmessage = (e) => { if (e.data.bytes) this.write(e.data.bytes); };
   }
 
   toggle() {
